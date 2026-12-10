@@ -2155,6 +2155,36 @@
   margin: 0 0 12px;
 }
 
+/* 過去に間違えた問題（ログインした人だけ）の案内・記録できなかったときの1行 */
+.chinitsu-mistake-note {
+  margin: 12px 0 0;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+
+.chinitsu-mistake-note--error {
+  color: var(--color-danger);
+}
+
+/* 復習中の「この問題を記録から消す」（文字だけのボタン。見た目は下の「ボタンの共通スタイル」） */
+.chinitsu-mistake-delete-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 12px;
+  margin-top: 12px;
+}
+
+.chinitsu-mistake-delete-row .chinitsu-mistake-note {
+  margin: 0;
+}
+
+.chinitsu-mistake-delete-btn {
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
 /* ===== タイムアタックモード ===== */
 /* 通常モードから起動するボタン（下部のCTA。復習ボタンと並ぶ） */
 .chinitsu-timeattack-btn {
@@ -3944,7 +3974,8 @@
 
 /* 文字だけ（控えめな操作） */
 .btn-back,
-.chinitsu-rules-btn {
+.chinitsu-rules-btn,
+.chinitsu-mistake-delete-btn {
   min-height: 40px;
   padding: 0 12px;
   border: none;
@@ -3965,7 +3996,8 @@
 
 @media (hover: hover) {
   .btn-back:hover,
-  .chinitsu-rules-btn:hover {
+  .chinitsu-rules-btn:hover,
+  .chinitsu-mistake-delete-btn:hover:not(:disabled) {
     background: var(--color-surface);
     color: var(--color-text);
   }

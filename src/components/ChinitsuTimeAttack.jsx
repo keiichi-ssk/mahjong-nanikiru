@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useEffectEvent, useRef } from 'react';
 import ChinitsuAnswerInput from './ChinitsuAnswerInput';
 import ChinitsuAnswerResult from './ChinitsuAnswerResult';
 import ChinitsuLeaderboard from './ChinitsuLeaderboard';
@@ -27,7 +27,9 @@ function loadPlayerName() {
 // - タイマーは「回答中」（問題表示中〜回答確定まで）だけ進む。解答パネル表示中・次問への遷移中は停止する
 // - 正解 → 正答数+1、誤答 → このセッションの誤答リストに追加（終了後にそのまま復習できる）。どちらも終了せず次の問題へ
 // - 回答後は通常モードと同じ解答パネル（解説）を表示し、ユーザーが「次の問題へ」で進める（この間タイマー停止）
-// - 90秒（回答中の累計）を使い切ったら終了。進行中の問題は正答数に数えない
+// - 90秒（回答中の累計）を使い切ったら終了。進行中の問題は正答数に数えず、誤答と同じく復習の対象にする
+//   （「← 終了」で自分からやめたときの問題は対象にしない）
+// - ログインしていれば、誤答・時間切れの問題を「過去に間違えた問題」として DB に記録する（onMistake）
 // 通常モード（ChinitsuTrainer）とは状態を共有せず、sessionStorage 保存もしない（一発勝負・リロードで消える）
 
 const TOTAL_MS = 90 * 1000; // 持ち時間90秒
@@ -49,7 +51,12 @@ function formatTime(ms) {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-export default function ChinitsuTimeAttack({ onBack, onPractice, onReview }) {
+// signedIn: null=確認中 / false=未ログイン / true=ログイン済み（過去に間違えた問題を記録できる）
+// onMistake(hand): 間違えた問題を記録する（Promise。失敗したら reject）
+// onPastReview: 過去に間違えた問題の復習を始める（1問も無いときは null）
+export default function ChinitsuTimeAttack({
+  onBack, onPractice, onReview, signedIn = null, onMistake, pastMistakeCount = 0, onPastReview = null,
+}) {
   const [phase, setPhase] = useState('ready'); // 'ready' | 'playing' | 'finished'
   const [round, setRound] = useState(newRound);
   const [result, setResult] = useState(null); // null=回答中。judge結果オブジェクトなら解答パネル表示中（タイマー停止）
@@ -58,6 +65,14 @@ export default function ChinitsuTimeAttack({ onBack, onPractice, onReview }) {
   // このセッション（今回のタイムアタック）で誤答した手牌。終了後の復習はこれだけを対象にする。
   // 永続化せず、次のゲーム開始でリセットする（＝直前のタイムアタックの誤答のみ復習）
   const [missedHands, setMissedHands] = useState([]);
+  // 今回のゲームで「過去に間違えた問題」への記録に失敗したものがあれば true（結果画面に1行出す）
+  const [saveFailed, setSaveFailed] = useState(false);
+
+  // 誤答・時間切れの問題を、今回の復習リストに足し、ログインしていれば DB にも記録する
+  function rememberMistake(missedHand) {
+    setMissedHands(m => [...m, missedHand]);
+    onMistake?.(missedHand)?.catch(() => setSaveFailed(true));
+  }
 
   // デイリーランキング（結果画面で表示・登録）
   const [playerName, setPlayerName] = useState(loadPlayerName); // ニックネーム（任意）
@@ -83,17 +98,22 @@ export default function ChinitsuTimeAttack({ onBack, onPractice, onReview }) {
   // （effect 本体で同期的に setState しないための構成）。
   const lastTickRef = useRef(0);
   const remainingRef = useRef(TOTAL_MS);
+  // 時間切れの処理。useEffectEvent で包み、タイマーの effect を作り直さずに
+  // 常に「いま表示中の手牌」を見られるようにする
+  const onTimeUp = useEffectEvent(() => finishGame({ timedOut: true }));
   useEffect(() => {
     if (!answering) return;
     lastTickRef.current = Date.now();
     const id = setInterval(() => {
+      // 0 になった後、画面が切り替わる前にもう一度呼ばれても二重に終了させない
+      if (remainingRef.current <= 0) return;
       const now = Date.now();
       const delta = now - lastTickRef.current;
       lastTickRef.current = now;
       const next = Math.max(0, remainingRef.current - delta);
       remainingRef.current = next;
       setRemainingMs(next);
-      if (next <= 0) finishGame();
+      if (next <= 0) onTimeUp();
     }, 100);
     return () => clearInterval(id);
   }, [answering]);
@@ -111,8 +131,11 @@ export default function ChinitsuTimeAttack({ onBack, onPractice, onReview }) {
     return () => { cancelled = true; };
   }, [phase]);
 
-  // ゲーム終了（時間切れ／「← 終了」）。結果画面へ移り、ランキングを読み込み中状態にする
-  function finishGame() {
+  // ゲーム終了（時間切れ／「← 終了」）。結果画面へ移り、ランキングを読み込み中状態にする。
+  // 時間切れのときは表示中だった（＝解き終わらなかった）問題を間違えた問題として扱う。
+  // タイマーは回答中にしか動かないので、時間切れの時点で表示中の問題は必ず未回答
+  function finishGame({ timedOut = false } = {}) {
+    if (timedOut) rememberMistake(hand);
     setRanking([]);
     setRankingStatus('loading');
     setPhase('finished');
@@ -134,6 +157,7 @@ export default function ChinitsuTimeAttack({ onBack, onPractice, onReview }) {
     track(EVENTS.drillStart, { mode: 'timeattack' });
     setScore(0);
     setMissedHands([]);
+    setSaveFailed(false);
     setSubmitStatus('idle');
     setMyEntryId(null);
     remainingRef.current = TOTAL_MS;
@@ -195,7 +219,7 @@ export default function ChinitsuTimeAttack({ onBack, onPractice, onReview }) {
     const res = evaluateAnswer(hand, action, discarded, selectedWaits);
     track(EVENTS.drillAnswer, { mode: 'timeattack', correct: res.isCorrect });
     if (res.isCorrect) setScore(s => s + 1);
-    else setMissedHands(m => [...m, hand]);
+    else rememberMistake(hand);
     setResult(res);
   }
 
@@ -256,6 +280,14 @@ export default function ChinitsuTimeAttack({ onBack, onPractice, onReview }) {
             <button className="chinitsu-ta-start-btn" onClick={startGame}>スタート</button>
             <button className="chinitsu-review-btn" onClick={onPractice}>練習モード</button>
           </div>
+
+          {onPastReview && (
+            <div className="chinitsu-ta-actions">
+              <button className="chinitsu-review-btn" onClick={onPastReview}>
+                過去に間違えた問題を復習（{pastMistakeCount}問）
+              </button>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -345,6 +377,22 @@ export default function ChinitsuTimeAttack({ onBack, onPractice, onReview }) {
               間違えた問題を復習（{missedCount}問）
             </button>
           )}
+          {onPastReview && (
+            <button className="chinitsu-review-btn" onClick={onPastReview}>
+              過去に間違えた問題を復習（{pastMistakeCount}問）
+            </button>
+          )}
+
+          {saveFailed && (
+            <p className="chinitsu-mistake-note">
+              通信エラーで、間違えた問題の一部を記録できませんでした。
+            </p>
+          )}
+          {signedIn === false && missedCount > 0 && (
+            <p className="chinitsu-mistake-note">
+              <a href="/">座学する麻雀</a>でログインすると、間違えた問題を記録してあとから復習できます。
+            </p>
+          )}
         </div>
       </div>
     );
@@ -356,7 +404,8 @@ export default function ChinitsuTimeAttack({ onBack, onPractice, onReview }) {
   return (
     <div className="problem-view chinitsu-ta">
       <div className="problem-header">
-        <button className="btn-back" onClick={finishGame}>← 終了</button>
+        {/* finishGame にクリックのイベントを渡さない（時間切れ扱いにしないため） */}
+        <button className="btn-back" onClick={() => finishGame()}>← 終了</button>
         <div className="problem-header-right">
           <span className="problem-counter">正解 {score}問</span>
           {/* まだ1秒も減っていなければ「スタート」、途中で開いたなら「再開する」 */}

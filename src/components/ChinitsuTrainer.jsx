@@ -35,17 +35,19 @@ function initialRound() {
   return loadChinitsuRound() ?? newRound(loadSuit());
 }
 
-// タイムアタックの結果画面「間違えた問題を復習」から手牌配列（reviewHands）が渡されたときは、
-// マウント時点で復習モードを開始した状態にする（配列が空/null なら通常の初期化にフォールバック）。
+// 復習で出す1問。mistakeId は「過去に間違えた問題」（DB）から来たときだけ持つ（記録から消すのに使う）
+function reviewRound(item) {
+  return { hand: item.hand, discardedIndex: null, selectedWaits: new Set(), mistakeId: item.id ?? null };
+}
+
+// 復習（review = { source, items: [{ hand, id? }] }）が渡されたときは、
+// マウント時点で復習モードを開始した状態にする（空/null なら通常の初期化にフォールバック）。
 // effect 内で setState すると cascading render になるため、初期 state で組み立てる
-function initialReviewState(reviewHands) {
-  const missed = reviewHands ?? [];
-  if (missed.length === 0) return { round: initialRound(), reviewQueue: null };
-  const [first, ...rest] = missed;
-  return {
-    round: { hand: first, discardedIndex: null, selectedWaits: new Set() },
-    reviewQueue: rest,
-  };
+function initialReviewState(review) {
+  const items = review?.items ?? [];
+  if (items.length === 0) return { round: initialRound(), reviewQueue: null };
+  const [first, ...rest] = items;
+  return { round: reviewRound(first), reviewQueue: rest };
 }
 
 
@@ -54,7 +56,14 @@ function initialReviewState(reviewHands) {
 // 正誤は chinitsuUtils.js が算出する受け入れ枚数・待ちと照合してその場で判定する
 // （DB・Supabaseには一切保存しない、セッション内のみの独立モード）
 // onBack 省略時は認証不要の単独公開ページ（chinitsu.html）用として「戻る」ボタンを出さない
-export default function ChinitsuTrainer({ onBack, onTimeAttack, reviewHands = null }) {
+// review: 復習で出す問題（null=通常の練習）。source が 'session'＝直前のタイムアタックの誤答、
+//   'past'＝過去に間違えた問題（ログインした人だけ・DB）
+// onPastReview: 過去に間違えた問題の復習を始める（1問も無い・未ログインなら null）
+// onDeleteMistake(id): 過去に間違えた問題を記録から消す（Promise。失敗したら reject）
+export default function ChinitsuTrainer({
+  onBack, onTimeAttack, review = null, pastMistakeCount = 0, onPastReview = null, onDeleteMistake,
+}) {
+  const reviewMode = review?.source === 'past' ? 'past_review' : 'review';
   // 出題スーツ(m/p/s)。localStorageに保存して次回以降も維持する
   const [suit, setSuit] = useState(loadSuit);
   // ページ下の「メンチン何切るについて」は練習モード（出題画面）では出さない
@@ -68,8 +77,8 @@ export default function ChinitsuTrainer({ onBack, onTimeAttack, reviewHands = nu
     setRulesOpen(open);
     if (!open) setRulesSeen(true);
   }
-  // reviewHands が渡されたときは復習モードで開始した状態を初期 state として組む
-  const initial = useState(() => initialReviewState(reviewHands))[0];
+  // review が渡されたときは復習モードで開始した状態を初期 state として組む
+  const initial = useState(() => initialReviewState(review))[0];
   const [round, setRound] = useState(initial.round);
 
   // リロードしても同じ手牌が続くよう、現在の1問を都度保存する
@@ -85,11 +94,12 @@ export default function ChinitsuTrainer({ onBack, onTimeAttack, reviewHands = nu
     if (historyPos === null) saveChinitsuRound(round);
   }, [round, historyPos]);
 
-  // 練習モードを開いたことを送る。タイムアタックの結果から「間違えた問題を復習」で来た場合は
-  // 別モード（review）として数える。モードを移ると再マウントされるので実質1回だけ送られる
+  // 練習モードを開いたことを送る。復習で来た場合は別モードとして数える
+  // （review＝直前のタイムアタックの誤答／past_review＝過去に間違えた問題）。
+  // モードを移る・復習を始めると再マウントされるので実質1回だけ送られる
   useEffect(() => {
-    track(EVENTS.drillStart, { mode: reviewHands ? 'review' : 'practice' });
-  }, [reviewHands]);
+    track(EVENTS.drillStart, { mode: review ? reviewMode : 'practice' });
+  }, [review, reviewMode]);
 
   // シェアURLから開いた場合、?q= は初期手牌として消費済みなのでURLから取り除く
   // （残したままだと「次の問題」以降にリロードしたとき再びシェア手牌に戻ってしまう）
@@ -103,6 +113,24 @@ export default function ChinitsuTrainer({ onBack, onTimeAttack, reviewHands = nu
   const [tally, setTally] = useState({ correct: 0, total: 0 });
   // reviewQueue: null = 通常のランダム出題。配列なら復習モード（現在の1問の後に控えている手牌の残り）
   const [reviewQueue, setReviewQueue] = useState(initial.reviewQueue);
+  // 「この問題を記録から消す」の状態。消した id・送信中の id・失敗した id
+  const [deletedIds, setDeletedIds] = useState(() => new Set());
+  const [deletingId, setDeletingId] = useState(null);
+  const [deleteErrorId, setDeleteErrorId] = useState(null);
+
+  async function handleDeleteMistake(id) {
+    if (!onDeleteMistake || deletingId) return;
+    setDeletingId(id);
+    setDeleteErrorId(null);
+    try {
+      await onDeleteMistake(id);
+      setDeletedIds(s => new Set(s).add(id));
+    } catch {
+      setDeleteErrorId(id);
+    } finally {
+      setDeletingId(null);
+    }
+  }
 
   const { hand, discardedIndex, selectedWaits } = round;
   const answered = result !== null;
@@ -182,7 +210,7 @@ export default function ChinitsuTrainer({ onBack, onTimeAttack, reviewHands = nu
     if (action === 'tenpai' && (!discarded || selectedWaits.size === 0)) return;
     const res = evaluateAnswer(hand, action, discarded, selectedWaits);
     track(EVENTS.drillAnswer, {
-      mode: reviewQueue !== null ? 'review' : 'practice',
+      mode: reviewQueue !== null ? reviewMode : 'practice',
       correct: res.isCorrect,
     });
     setResult(res);
@@ -247,9 +275,9 @@ export default function ChinitsuTrainer({ onBack, onTimeAttack, reviewHands = nu
       return next;
     });
     if (reviewQueue !== null && reviewQueue.length > 0) {
-      const [nextH, ...rest] = reviewQueue;
+      const [nextItem, ...rest] = reviewQueue;
       setReviewQueue(rest);
-      setRound({ hand: nextH, discardedIndex: null, selectedWaits: new Set() });
+      setRound(reviewRound(nextItem));
     } else {
       setReviewQueue(null);
       setRound(newRound(suit));
@@ -311,7 +339,7 @@ export default function ChinitsuTrainer({ onBack, onTimeAttack, reviewHands = nu
       {/* 常に1行分の高さを確保する（履歴閲覧・復習の出入りで画面全体が上下に動くのを防ぐ） */}
       <p className="chinitsu-review-status">
         {reviewQueue !== null
-          ? `復習中（残り${reviewQueue.length + 1}問）`
+          ? `${review?.source === 'past' ? '過去に間違えた問題を' : ''}復習中（残り${reviewQueue.length + 1}問）`
           : historyPos !== null
             ? `過去の問題を表示中（${historyPos + 1}/${history.length}）`
             : ' '}
@@ -333,6 +361,28 @@ export default function ChinitsuTrainer({ onBack, onTimeAttack, reviewHands = nu
         <ChinitsuAnswerResult result={result} discarded={discarded} footer={shareButton} />
       )}
 
+      {/* 過去に間違えた問題の復習中だけ、表示中の問題を記録から消せる（正解しても自動では消さない） */}
+      {reviewQueue !== null && round.mistakeId && (
+        <div className="chinitsu-mistake-delete-row">
+          {deletedIds.has(round.mistakeId) ? (
+            <span className="chinitsu-mistake-note">記録から消しました</span>
+          ) : (
+            <button
+              className="chinitsu-mistake-delete-btn"
+              onClick={() => handleDeleteMistake(round.mistakeId)}
+              disabled={deletingId === round.mistakeId}
+            >
+              {deletingId === round.mistakeId ? '消しています…' : 'この問題を記録から消す'}
+            </button>
+          )}
+          {deleteErrorId === round.mistakeId && (
+            <span className="chinitsu-mistake-note chinitsu-mistake-note--error">
+              消せませんでした。時間をおいてお試しください。
+            </span>
+          )}
+        </div>
+      )}
+
       <div className="problem-nav">
         {reviewQueue === null && (
           <button className="btn-nav" onClick={goPrev} disabled={!canGoPrev}>
@@ -352,9 +402,16 @@ export default function ChinitsuTrainer({ onBack, onTimeAttack, reviewHands = nu
             <button className="chinitsu-timeattack-btn" onClick={onTimeAttack}>タイムアタック</button>
           </div>
         ) : (
-          <button className="chinitsu-timeattack-btn" onClick={onTimeAttack}>
-            タイムアタック（90秒）
-          </button>
+          <>
+            <button className="chinitsu-timeattack-btn" onClick={onTimeAttack}>
+              タイムアタック（90秒）
+            </button>
+            {onPastReview && (
+              <button className="chinitsu-review-btn" onClick={onPastReview}>
+                過去に間違えた問題を復習（{pastMistakeCount}問）
+              </button>
+            )}
+          </>
         )
       )}
     </div>

@@ -12,7 +12,7 @@
 //   「カスタム定義」に登録しないとレポートに出ない。パラメータを増やしたときは
 //   docs/dev-analytics.md の登録手順も更新すること。
 export const EVENTS = {
-  drillStart: 'drill_start',                   // mode: 'timeattack' | 'practice' | 'review'
+  drillStart: 'drill_start',                   // mode: 'timeattack' | 'practice' | 'review' | 'past_review'
   drillAnswer: 'drill_answer',                 // mode, correct: true | false
   drillFinish: 'drill_finish',                 // score: 正解数
   problemSaved: 'problem_saved',               // kind: 'edit' | 'paifu' | 'restored'（保存に成功したときだけ）
