@@ -117,6 +117,31 @@ describe('computeBestDiscards', () => {
     expect(maxUkeire).toBe(5);
     expect(bestTiles).toEqual(['7p']);
   });
+
+  it('刻子が混ざっていても一盃口が付く（受け入れも役も同じ打牌はすべて正解）', () => {
+    // 1s1s 2s2s2s 3s3s3s 4s4s 6s6s 8s8s（ユーザー報告 2026-12-11）。
+    // 4s切り: 6s/8sのシャンポン → 123・123・234・666＋88 で一盃口
+    // 1s切り: 6s/8sのシャンポン → 123・234・234・666＋88 で一盃口
+    // 6s切り: 5sのカンチャン → 一盃口
+    // 以前は「4面子すべてが順子」のときだけ一盃口を数えていたため、6s切りだけが正解になっていた
+    const hand = '11222333446688'.split('').map(d => `${d}s`);
+    const discard4s = analyzeDiscard(hand, '4s');
+    expect(discard4s.waits).toEqual(['6s', '8s']);
+    expect(discard4s.valueYaku).toEqual(['iipeikou']);
+
+    const { maxUkeire, bestTiles } = computeBestDiscards(hand);
+    expect(maxUkeire).toBe(4);
+    expect([...bestTiles].sort()).toEqual(['1s', '4s', '6s']);
+    expect(judgeChinitsu(hand, '4s', 'tenpai', ['6s', '8s'])).toBe(true);
+  });
+
+  it('刻子が混ざっていても一気通貫が付く', () => {
+    // 1p切り → 1p2p3p3p3p3p4p5p5p5p6p7p8p。9pでアガると 123・456・789・333＋55 で一気通貫
+    const hand = ['1p', '1p', '2p', '3p', '3p', '3p', '3p', '4p', '5p', '5p', '5p', '6p', '7p', '8p'];
+    const discard1p = analyzeDiscard(hand, '1p');
+    expect(discard1p.waits).toContain('9p');
+    expect(discard1p.valueYaku).toContain('ittsuu');
+  });
 });
 
 describe('スーツ指定（萬子・索子）', () => {
@@ -203,17 +228,20 @@ describe('evaluateAnswer', () => {
   });
 
   it('最善の打牌が複数あるとき、待ちは打牌ごとに対応づき合算されない', () => {
-    // 2p切りは7p待ち、8p切りは3p/6p待ちで、どちらも最善（受け入れ3・役なし）。
-    // bestDiscards は打牌ごとに待ちを持ち、合算した集合（3p6p7p）にはならない
-    const hand = ['2p', '3p', '3p', '3p', '4p', '5p', '5p', '5p', '6p', '6p', '7p', '8p', '8p', '9p'];
-    const res = evaluateAnswer(hand, 'tenpai', '2p', new Set(['7p']));
+    // 1s1s 2s2s2s 3s3s3s 4s4s 6s6s 8s8s。1s切り・4s切りは6s/8s待ち、6s切りは5s待ちで、
+    // どれも最善（受け入れ4・一盃口）。bestDiscards は打牌ごとに待ちを持ち、合算した集合（5s6s8s）にはならない。
+    // ※ 以前の例（23334555667889p の 2p切り／8p切り）は、刻子混じりの一盃口を数えない不具合を前提にしていた。
+    //   実際は9p切り（234・555・678・678＋33 の一盃口）だけが最善なので、2026-12-11 に差し替えた
+    const hand = '11222333446688'.split('').map(d => `${d}s`);
+    const res = evaluateAnswer(hand, 'tenpai', '6s', new Set(['5s']));
 
     res.bestDiscards.forEach(({ tile, waits }) => {
       expect(new Set(waits)).toEqual(new Set(analyzeDiscard(hand, tile).waits));
     });
     const byTile = Object.fromEntries(res.bestDiscards.map(d => [d.tile, d.waits]));
-    expect(new Set(byTile['2p'])).toEqual(new Set(['7p']));
-    expect(new Set(byTile['8p'])).toEqual(new Set(['3p', '6p']));
+    expect(new Set(byTile['6s'])).toEqual(new Set(['5s']));
+    expect(new Set(byTile['4s'])).toEqual(new Set(['6s', '8s']));
+    expect(new Set(byTile['1s'])).toEqual(new Set(['6s', '8s']));
     // 合算した集合を全打牌に当てていない（少なくとも1つは待ちがより狭い）ことを確認
     const union = new Set(res.bestDiscards.flatMap(d => d.waits));
     expect(res.bestDiscards.some(d => d.waits.length < union.size)).toBe(true);

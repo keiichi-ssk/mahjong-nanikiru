@@ -186,7 +186,6 @@ function setHasTerminal(set) {
 // 4面子+雀頭の完成形から、待ちの種類(waitKind)によらず決まる役を求める。
 // { han: 合計飜(簡易), yaku: 役キーの配列 } を返す
 function evaluateFinalHand(finalSets, pairRank) {
-  const allRuns = finalSets.every(s => s.type === 'run');
   const allTriplets = finalSets.every(s => s.type === 'triplet');
   const tripletCount = finalSets.filter(s => s.type === 'triplet').length;
 
@@ -195,16 +194,18 @@ function evaluateFinalHand(finalSets, pairRank) {
   if (allTriplets) add('toitoi');
   if (tripletCount >= 3) add('sanankou'); // ツモ前提のため刻子はすべて暗刻扱い
 
-  if (allRuns) {
-    const startCounts = {};
-    finalSets.forEach(s => { startCounts[s.start] = (startCounts[s.start] ?? 0) + 1; });
-    const pairGroups = Object.values(startCounts).filter(c => c >= 2).length;
-    if (pairGroups >= 2) add('ryanpeikou');
-    else if (pairGroups === 1) add('iipeikou');
+  // 一盃口・二盃口・一気通貫は「順子だけ」を見て判定する。残りの面子が刻子でも成立するため、
+  // 4面子すべてが順子のときに限定してはいけない（例: 123・123・234・666＋88 は一盃口。
+  // 限定していたせいで、受け入れも役も同じ打牌の片方だけが正解になる不具合があった）
+  const runs = finalSets.filter(s => s.type === 'run');
+  const startCounts = {};
+  runs.forEach(s => { startCounts[s.start] = (startCounts[s.start] ?? 0) + 1; });
+  const pairGroups = Object.values(startCounts).filter(c => c >= 2).length;
+  if (pairGroups >= 2) add('ryanpeikou');
+  else if (pairGroups === 1) add('iipeikou');
 
-    const starts = new Set(finalSets.map(s => s.start));
-    if (starts.has(1) && starts.has(4) && starts.has(7)) add('ittsuu');
-  }
+  const starts = new Set(runs.map(s => s.start));
+  if (starts.has(1) && starts.has(4) && starts.has(7)) add('ittsuu');
 
   if (finalSets.every(setHasTerminal) && (pairRank === 1 || pairRank === 9)) {
     add('junchan');
