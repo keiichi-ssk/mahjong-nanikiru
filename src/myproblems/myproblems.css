@@ -508,6 +508,22 @@
 /* 保存結果の色分け（.editor-save-ok / .editor-save-err）は admin.css にある。
    管理画面と共通の見た目にするため、両方が読み込むファイルへ移した */
 
+/* Miai の局面のリンクを貼る欄 */
+.miai-link-input {
+  width: 280px;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  background: #0a0f1e;
+  border: 1px solid #1a2a4a;
+  border-radius: 4px;
+  color: #ddd;
+  font-size: 0.8rem;
+  padding: 6px 8px;
+}
+
+.mp-placeholder .miai-form { justify-content: center; }
+
 /* 選択中であることを示すボタン（牌譜画面を開いている間の「牌譜から」） */
 .mp-add-btn--active {
   background: #0a0f1e;

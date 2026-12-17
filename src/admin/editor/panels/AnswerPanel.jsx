@@ -1,5 +1,6 @@
 import { getTileImageUrl, getTileLabel } from '../../../utils/tileUtils'
-import { NAKI_TIMING_OPTIONS } from '../../../utils/problemConstants'
+import { NAKI_TIMING_OPTIONS, MELD_FROMS } from '../../../utils/problemConstants'
+import { CALL_LABELS, callKey } from '../../../utils/callUtils'
 import { isOrphanAnswer } from '../../../utils/answerEdit'
 import TileImg from '../TileImg'
 import { TextCount } from '../FormParts'
@@ -31,6 +32,7 @@ export default function AnswerPanel({
   riichi, setRiichi,
   answer, setAnswer, discardedTile, setDiscardedTile,
   nakiChoices, toggleNakiChoiceCorrect, removeNakiChoice,
+  callChoices, toggleCallCorrect, callFrom, setCallFrom,
   answerOrderRef, answerDragIndex, answerDropIndex, answerDragHandlers,
   explanation, setExplanation, explanationRef, explanationTouchedRef, setPaletteMode,
   textLimits, boardLocked, noteEditor,
@@ -112,8 +114,8 @@ export default function AnswerPanel({
         </>
       )}
 
-      {/* 鳴きタイミング */}
-      {problemType === 'naki-timing' && (
+      {/* 出た牌（鳴きタイミング・鳴き判断で共通） */}
+      {(problemType === 'naki-timing' || problemType === 'naki-judgment') && (
         <>
           <div className="editor-section-label">
             出た牌（他家の打牌）
@@ -132,6 +134,49 @@ export default function AnswerPanel({
             )}
           </div>
           <div className="palette-tab-divider" />
+        </>
+      )}
+
+      {/* 鳴き判断（ポン・カン・チーの形ごとの選択肢）。選択肢は callUtils が手牌から作る */}
+      {problemType === 'naki-judgment' && (
+        <>
+          <div className="editor-section-label">切った人（チーは上家からだけ）</div>
+          <div className="problem-type-selector">
+            {MELD_FROMS.map(from => (
+              <button
+                key={from}
+                className={`problem-type-btn${callFrom === from ? ' problem-type-btn--active' : ''}`}
+                aria-pressed={callFrom === from}
+                onClick={() => setCallFrom(from)}
+              >{from}</button>
+            ))}
+          </div>
+          <div className="palette-tab-divider" />
+          <div className="editor-section-label">正解（クリックで追加/解除・複数選択可）</div>
+          {callChoices.length === 0 && <span className="editor-empty">下の牌パレットから出た牌を選んでください</span>}
+          {callChoices.length === 1 && <div className="editor-current">この牌はいまの手牌では鳴けません</div>}
+          <div className="editor-ankan-options">
+            {callChoices.map(c => (
+              <button
+                key={callKey(c)}
+                className={`editor-ankan-btn${c.correct ? ' editor-ankan-btn--active' : ''}`}
+                aria-pressed={c.correct}
+                onClick={() => toggleCallCorrect(callKey(c))}
+              >
+                {CALL_LABELS[c.call]}
+                {c.tiles.map((t, i) => <img key={i} src={getTileImageUrl(t)} alt={getTileLabel(t)} />)}
+              </button>
+            ))}
+          </div>
+          {callChoices.length > 0 && !callChoices.some(c => c.correct) && (
+            <div className="editor-current">現在の正解: <strong>未設定</strong></div>
+          )}
+        </>
+      )}
+
+      {/* 鳴きタイミング */}
+      {problemType === 'naki-timing' && (
+        <>
           <div className="editor-section-label">正解タイミング</div>
           <div className="naki-timing-selector">
             {NAKI_TIMING_OPTIONS.map(opt => (

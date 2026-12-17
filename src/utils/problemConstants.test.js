@@ -131,13 +131,14 @@ describe('PROBLEM_TYPE_LABELS', () => {
       'riichi-judgment': 'リーチ判断',
       'naki-timing':     '鳴きタイミング',
       'naki-choice':     '鳴き選択',
+      'naki-judgment':   '鳴き判断',
       'betaori':         'ベタオリ',
     });
   });
 
   it('normalizeProblemType が返す値はすべてラベルを持つ', () => {
     // 廃止された image-quiz や未知の値も default に寄るので、必ずラベルが引ける
-    for (const input of ['default', 'riichi-judgment', 'naki-timing', 'naki-choice', 'betaori', 'image-quiz', undefined]) {
+    for (const input of ['default', 'riichi-judgment', 'naki-timing', 'naki-choice', 'naki-judgment', 'betaori', 'image-quiz', undefined]) {
       expect(PROBLEM_TYPE_LABELS[normalizeProblemType(input)]).toBeTruthy();
     }
   });

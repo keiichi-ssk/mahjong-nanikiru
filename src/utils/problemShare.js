@@ -22,6 +22,7 @@
 // api/ 配下（Vercel Functions）からも読み込まれるため拡張子を明示する
 // （他の src/utils は慣例で省略のまま。chinitsuShare.js と同じ扱い）
 import { MELD_TILE_COUNT, MELD_FROMS, PROBLEM_TYPE_LABELS } from './problemConstants.js';
+import { CALL_TILE_COUNT } from './callUtils.js';
 import { SITE_URL } from '../config/site.js';
 
 // ===== 牌コード ⇔ 1文字 =====
@@ -162,18 +163,33 @@ function decScores(s) {
 }
 
 // ===== 鳴き選択の候補 =====
-const encNakiChoices = a =>
-  (Array.isArray(a) ? a : []).map(c => encTile(c.tile) + (c.correct ? '1' : '0'));
+// 「鳴き選択」は "牌1文字 + 正誤"。「鳴き判断」は "種類1文字 + 牌 + 誰が切ったか + 正誤"
+// （例: 上家の牌を 3p4p でチー・正解 → "cno11"）。必ず3文字以上になるので長さで見分けられる
+const CALL_TO_CHAR = { chi: 'c', pon: 'p', kan: 'k', no: 'n' };
+const CHAR_TO_CALL = Object.fromEntries(Object.entries(CALL_TO_CHAR).map(([k, v]) => [v, k]));
+
+const encNakiChoices = a => (Array.isArray(a) ? a : []).map(c =>
+  (c.call ? CALL_TO_CHAR[c.call] + encTiles(c.tiles) + FROM_TO_CHAR[c.from] : encTile(c.tile))
+  + (c.correct ? '1' : '0'));
+
+function decCallChoice(s) {
+  const call = Object.hasOwn(CHAR_TO_CALL, s[0]) ? CHAR_TO_CALL[s[0]] : null;
+  const from = CHAR_TO_FROM[s.at(-2)];
+  const tiles = decTiles(s.slice(1, -2));
+  if (!call || !from || !tiles || tiles.length !== CALL_TILE_COUNT[call]) return null;
+  return { call, tiles, from, correct: s.at(-1) === '1' };
+}
 
 function decNakiChoices(a) {
   if (a == null) return [];
   if (!Array.isArray(a) || a.length > MAX_NAKI_CHOICES) return null;
   const out = [];
   for (const s of a) {
-    if (typeof s !== 'string' || s.length !== 2) return null;
+    if (typeof s !== 'string' || s.length < 2 || !/[01]$/.test(s)) return null;
     const tile = CHAR_TO_TILE[s[0]];
-    if (!tile || (s[1] !== '0' && s[1] !== '1')) return null;
-    out.push({ tile, correct: s[1] === '1' });
+    const choice = s.length === 2 ? tile && { tile, correct: s[1] === '1' } : decCallChoice(s);
+    if (!choice) return null;
+    out.push(choice);
   }
   return out;
 }
@@ -214,6 +230,12 @@ function fromBase64Url(str) {
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return bytes;
+}
+
+// base64url + deflate-raw の文字列を元のテキストに戻す。
+// Miai の局面リンク（utils/miaiLink.js）も同じ詰め方なので共用する。壊れていれば reject する
+export async function inflateBase64Url(str) {
+  return inflate(fromBase64Url(str));
 }
 
 // ===== 本体 =====
@@ -282,6 +304,8 @@ export async function decodeProblemParam(param) {
 
   const nakiChoices = decNakiChoices(c.z);
   if (!nakiChoices) return null;
+  // 選択肢の形は問題タイプごとに違う。混ざっていると描画できない
+  if (nakiChoices.some(x => !!x.call !== (problemType === 'naki-judgment'))) return null;
 
   const scores = decScores(c.s);
   if (scores === undefined) return null;

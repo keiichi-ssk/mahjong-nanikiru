@@ -15,7 +15,7 @@ export const EVENTS = {
   drillStart: 'drill_start',                   // mode: 'timeattack' | 'practice' | 'review' | 'past_review'
   drillAnswer: 'drill_answer',                 // mode, correct: true | false
   drillFinish: 'drill_finish',                 // score: 正解数
-  problemSaved: 'problem_saved',               // kind: 'edit' | 'paifu' | 'restored'（保存に成功したときだけ）
+  problemSaved: 'problem_saved',               // kind: 'edit' | 'paifu' | 'miai' | 'restored'（保存に成功したときだけ）
   problemShared: 'problem_shared',             // source: shareSource() の戻り値
   sharedProblemOpened: 'shared_problem_opened', // ok: true|false（false は壊れたリンク）, via: 'token'|'param'
 };

@@ -1862,6 +1862,58 @@
   transform: scale(0.98);
 }
 
+/* ===== 鳴き判断 ===== */
+/* 選択肢は「種類＋手牌から出す牌」。見た目（線のボタン）は末尾の「ボタンの共通スタイル」 */
+.call-choice-btns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.call-choice-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 24px;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.call-choice-tiles {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.call-choice-tile {
+  width: 36px;
+  height: 49px;
+  object-fit: contain;
+  background: #fff;
+  border-radius: 4px;
+  padding: 1px;
+}
+
+.call-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.call-answer-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.call-answer-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 /* ===== 鳴き選択 ===== */
 .naki-choice-instruction {
   font-size: 0.9rem;
@@ -2079,6 +2131,7 @@
 .other-discard-tile img,
 .answer-tile-image,
 .discarded-tile-img,
+.call-choice-tile,
 .explanation-tile-img {
   box-shadow: 0 0 0 1px #b8c0cc, 0 3px 0 #b06820;
 }
@@ -2103,6 +2156,7 @@
 .other-discard-tile:not(.other-discard-tile--tsumogiri) img,
 .answer-tile-image,
 .discarded-tile-img,
+.call-choice-tile,
 .explanation-tile-img {
   filter: var(--tile-dim);
 }
@@ -3880,7 +3934,8 @@
 .btn-nav,
 .chinitsu-review-btn,
 .chinitsu-timeattack-btn,
-.riichi-choice-btn {
+.riichi-choice-btn,
+.call-choice-btn {
   min-height: 44px;
   background: none;
   border: 1px solid var(--color-outline);
@@ -3902,7 +3957,8 @@
   .btn-nav:hover:not(:disabled),
   .chinitsu-review-btn:hover,
   .chinitsu-timeattack-btn:hover,
-  .riichi-choice-btn:hover:not(:disabled) {
+  .riichi-choice-btn:hover:not(:disabled),
+  .call-choice-btn:hover {
     background: var(--color-surface);
   }
 }
@@ -3910,7 +3966,8 @@
 .btn-nav:active:not(:disabled),
 .chinitsu-review-btn:active,
 .chinitsu-timeattack-btn:active,
-.riichi-choice-btn:active:not(:disabled) {
+.riichi-choice-btn:active:not(:disabled),
+.call-choice-btn:active {
   background: var(--color-surface-hover);
 }
 

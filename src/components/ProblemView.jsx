@@ -2,12 +2,14 @@ import { Fragment, useState, useEffect, useMemo, useRef, lazy, Suspense } from '
 import TileButton from './TileButton';
 import { getTileLabel, getTileImageUrl, compareTiles, randomSuitMap, remapProblem, getDoraIndicator } from '../utils/tileUtils';
 import { getSituationText } from '../utils/categoryUtils';
-import { normalizeProblemType, isRiichiJudgmentProblem, judgeAnswer, judgeNakiTiming, judgeNakiChoice, judgeBetaori, parseAnswers } from '../utils/judgeUtils';
+import { normalizeProblemType, isRiichiJudgmentProblem, judgeAnswer, judgeNakiTiming, judgeNakiChoice, judgeNakiJudgment, judgeBetaori, parseAnswers } from '../utils/judgeUtils';
 import { usesBoardView, usesSuitRemap, showsSituation } from '../utils/problemDisplay';
 import { buildProblemShareUrl } from '../utils/problemShare';
 import ResponsiveBoard from './ResponsiveBoard';
 import ShareButton from './ShareButton';
 import { useDragReorder } from '../utils/useDragReorder';
+import { useTap } from '../utils/useTap';
+import { CALL_LABELS, callFromOf, callKey } from '../utils/callUtils';
 import { NAKI_TIMING_OPTIONS, MELD_TYPE_LABELS, getMeldTileRole } from '../utils/problemConstants';
 
 // 問題画像は Supabase Storage の署名付きURLを使うため、読み込むと supabase-js（約216kBの
@@ -237,6 +239,18 @@ function HandDisplay({ tiles, melds, otherDiscards, jikaze }) {
   );
 }
 
+// 他家が切った牌（鳴きタイミング・鳴き判断で共通）
+function DiscardedTileDisplay({ tile, label = '出た牌' }) {
+  if (!tile) return null;
+  return (
+    <div className="discarded-tile-display">
+      <span className="discarded-tile-label">{label}</span>
+      <img src={getTileImageUrl(tile)} alt={getTileLabel(tile)} className="discarded-tile-img" />
+      <span className="discarded-tile-name">{getTileLabel(tile)}</span>
+    </div>
+  );
+}
+
 // ===== パターン1: 鳴きタイミング =====
 function NakiTimingView({ problem, onAnswer, savedAnswer, onPersist }) {
   const [selected, setSelected] = useState(savedAnswer?.nakiTiming ?? null);
@@ -252,17 +266,7 @@ function NakiTimingView({ problem, onAnswer, savedAnswer, onPersist }) {
 
   return (
     <>
-      {problem.discardedTile && (
-        <div className="discarded-tile-display">
-          <span className="discarded-tile-label">出た牌</span>
-          <img
-            src={getTileImageUrl(problem.discardedTile)}
-            alt={getTileLabel(problem.discardedTile)}
-            className="discarded-tile-img"
-          />
-          <span className="discarded-tile-name">{getTileLabel(problem.discardedTile)}</span>
-        </div>
-      )}
+      <DiscardedTileDisplay tile={problem.discardedTile} />
 
       <HandDisplay tiles={problem.tiles} melds={problem.melds} otherDiscards={problem.otherDiscards} jikaze={problem.jikaze} />
 
@@ -283,6 +287,75 @@ function NakiTimingView({ problem, onAnswer, savedAnswer, onPersist }) {
           <span className="answer-tile-name">
             {NAKI_TIMING_OPTIONS.find(o => o.value === problem.answer)?.label ?? '未設定'}
           </span>
+        </AnswerPanel>
+      )}
+    </>
+  );
+}
+
+// ===== 鳴き判断（ポン・カン・チーの形・鳴かない から1つ選ぶ） =====
+// 「チー 3筒4筒」のように、種類と手牌から出す牌を並べて見せる
+function CallChoiceLabel({ choice }) {
+  return (
+    <>
+      <span>{CALL_LABELS[choice.call]}</span>
+      {choice.tiles.length > 0 && (
+        <span className="call-choice-tiles">
+          {choice.tiles.map((t, i) => (
+            <img key={i} src={getTileImageUrl(t)} alt={getTileLabel(t)} className="call-choice-tile" />
+          ))}
+        </span>
+      )}
+    </>
+  );
+}
+
+function CallChoiceButton({ choice, onSelect }) {
+  const tap = useTap(() => onSelect(callKey(choice)));
+  return <button className="call-choice-btn" {...tap}><CallChoiceLabel choice={choice} /></button>;
+}
+
+function NakiJudgmentView({ problem, onAnswer, savedAnswer, onPersist }) {
+  const [selected, setSelected] = useState(savedAnswer?.nakiJudgment ?? null);
+  const choices = problem.nakiChoices ?? [];
+  const correctChoices = choices.filter(c => c.correct);
+  const selectedChoice = choices.find(c => callKey(c) === selected);
+  const isCorrect = judgeNakiJudgment(choices, selected);
+
+  function handleSelect(key) {
+    if (selected !== null) return;
+    setSelected(key);
+    onAnswer?.(judgeNakiJudgment(choices, key));
+    onPersist?.({ nakiJudgment: key });
+  }
+
+  return (
+    <>
+      <DiscardedTileDisplay tile={problem.discardedTile} label={`${callFromOf(problem)}が切った牌`} />
+      <HandDisplay tiles={problem.tiles} melds={problem.melds} otherDiscards={problem.otherDiscards} jikaze={problem.jikaze} />
+
+      {correctChoices.length === 0 ? (
+        <div className="pending-notice">この問題の回答・解説は準備中です</div>
+      ) : selected === null ? (
+        <div className="call-choice-btns">
+          {choices.map(c => <CallChoiceButton key={callKey(c)} choice={c} onSelect={handleSelect} />)}
+        </div>
+      ) : (
+        <AnswerPanel isCorrect={isCorrect} explanation={problem.explanation} showLabel={false}>
+          <div className="call-answer">
+            <div className="call-answer-line">
+              <span className="answer-label">正解：</span>
+              {correctChoices.map(c => (
+                <span key={callKey(c)} className="call-answer-item"><CallChoiceLabel choice={c} /></span>
+              ))}
+            </div>
+            {!isCorrect && selectedChoice && (
+              <div className="call-answer-line">
+                <span className="answer-label">あなたの回答：</span>
+                <span className="call-answer-item"><CallChoiceLabel choice={selectedChoice} /></span>
+              </div>
+            )}
+          </div>
         </AnswerPanel>
       )}
     </>
@@ -600,7 +673,7 @@ export default function ProblemView({ problem, index, total, onBack, onPrev, onN
   useEffect(() => {
     if (!answered || restoredRef.current) return;
     // これらのタイプは各 View 内で onAnswer / persist を行う
-    if (problemType === 'naki-timing' || problemType === 'naki-choice' || problemType === 'betaori') return;
+    if (problemType === 'naki-timing' || problemType === 'naki-choice' || problemType === 'naki-judgment' || problemType === 'betaori') return;
     onAnswer?.(problem.id, isCorrect);
     // 選んだ牌そのものを渡す（共有ページの集計用）。復元時は発火しないので二重に数えない
     onAnswered?.({ answer: selected, isCorrect });
@@ -725,6 +798,16 @@ export default function ProblemView({ problem, index, total, onBack, onPrev, onN
       {/* ===== 鳴き選択 ===== */}
       {problemType === 'naki-choice' && (
         <NakiChoiceView
+          problem={pv}
+          onAnswer={isCorrect => onAnswer?.(problem.id, isCorrect)}
+          savedAnswer={savedAnswer}
+          onPersist={persistAnswer}
+        />
+      )}
+
+      {/* ===== 鳴き判断 ===== */}
+      {problemType === 'naki-judgment' && (
+        <NakiJudgmentView
           problem={pv}
           onAnswer={isCorrect => onAnswer?.(problem.id, isCorrect)}
           savedAnswer={savedAnswer}

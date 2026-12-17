@@ -46,7 +46,7 @@ export function panelOfTab(tab, locked) {
 //   正解を設定できなかった。「牌を選ぶ操作は常にパレット」に揃える意味もある。
 //   リーチ判断は正解が牌ではないので、従来どおり解説への挿入に使う
 export function answerPaletteMode(problemType) {
-  if (problemType === 'naki-timing') return 'depai'
+  if (problemType === 'naki-timing' || problemType === 'naki-judgment') return 'depai'
   if (problemType === 'naki-choice') return 'nakiChoice'
   if (problemType === 'riichi-judgment') return 'explanation'
   return 'answer'

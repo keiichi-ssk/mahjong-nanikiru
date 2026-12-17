@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { getTileLabel, sortTiles, getDoraIndicator, getDoraFromIndicator } from '../utils/tileUtils'
 import { normalizeProblemType, parseAnswers } from '../utils/judgeUtils'
 import { pruneAnswers } from '../utils/answerEdit'
+import { buildCallChoices, callFromOf, callKey } from '../utils/callUtils'
 import {
   MELD_TYPE_LABELS, MELD_TILE_COUNT, normalizeMelds, PROBLEM_TYPE_LABELS,
 } from '../utils/problemConstants'
@@ -103,7 +104,18 @@ export default function ProblemEditor({
   // 旧タイプ image-quiz は default に正規化する（画像は全タイプ共通の付加情報になった）
   const [problemType,   setProblemType]   = useState(normalizeProblemType(problem.problemType))
   const [discardedTile, setDiscardedTile] = useState(problem.discardedTile ?? null)
-  const [nakiChoices,   setNakiChoices]   = useState(problem.nakiChoices   ?? [])
+  // 「鳴き選択」の候補。「鳴き判断」の選択肢（call を持つ）は形が違うので混ぜない
+  const [nakiChoices,   setNakiChoices]   = useState(() => (problem.nakiChoices ?? []).filter(c => !c.call))
+  // 「鳴き判断」の選択肢は手牌・出た牌・誰が切ったかから毎回作る（callChoices）。
+  // state に持つのは「誰が切ったか」と「正解に選んだ鳴き方」だけ
+  const [callFrom,        setCallFrom]        = useState(() => callFromOf(problem))
+  const [callCorrectKeys, setCallCorrectKeys] = useState(
+    () => (problem.nakiChoices ?? []).filter(c => c.call && c.correct).map(callKey)
+  )
+  const callChoices = useMemo(
+    () => buildCallChoices({ tiles, discardedTile, from: callFrom, correctKeys: callCorrectKeys }),
+    [tiles, discardedTile, callFrom, callCorrectKeys]
+  )
   const [tilesInput,       setTilesInput]       = useState('')
   const [questionImageUrl, setQuestionImageUrl] = useState(problem.questionImageUrl ?? null)
   const [imageUploading,   setImageUploading]   = useState(false)
@@ -344,6 +356,12 @@ export default function ProblemEditor({
     setNakiChoices(prev => prev.map((c, i) => i === index ? { ...c, correct: !c.correct } : c))
   }
 
+  function toggleCallCorrect(key) {
+    // いま成り立っている正解だけを土台にする（手牌や出た牌を変えて消えた正解を持ち越さない）
+    const current = callChoices.filter(c => c.correct).map(callKey)
+    setCallCorrectKeys(current.includes(key) ? current.filter(k => k !== key) : [...current, key])
+  }
+
   function removeNakiChoice(index) {
     setNakiChoices(prev => prev.filter((_, i) => i !== index))
   }
@@ -374,7 +392,7 @@ export default function ProblemEditor({
     boardView,
     problemType,
     discardedTile:    discardedTile || null,
-    nakiChoices,
+    nakiChoices:      problemType === 'naki-judgment' ? callChoices : nakiChoices,
     questionImageUrl: questionImageUrl || null,
     bakaze,
     kyoku,
@@ -396,7 +414,7 @@ export default function ProblemEditor({
       })
       return valid.length > 0 ? valid : null
     })(),
-  }), [problem, tiles, answer, dora, riichi, melds, explanation, reviewed, disabled, boardView, problemType, discardedTile, nakiChoices, questionImageUrl, bakaze, kyoku, honba, jikaze, junme, scores, note, otherDiscards])
+  }), [problem, tiles, answer, dora, riichi, melds, explanation, reviewed, disabled, boardView, problemType, discardedTile, nakiChoices, callChoices, questionImageUrl, bakaze, kyoku, honba, jikaze, junme, scores, note, otherDiscards])
 
   // 副露だけ設定しても「家＋捨て牌」が揃わない限り保存されない（保存条件は捨て牌ベースのまま）
   // 正解の配列表現（表示・選択状態の判定用。answer 本体はカンマ区切り文字列のまま）
@@ -477,7 +495,7 @@ export default function ProblemEditor({
     'explanation',
     // 正解をパレットから選ぶのは牌を答えるタイプだけ（鳴き系は専用の送り先を持つ）
     ...(problemType === 'default' || problemType === 'betaori' ? ['answer'] : []),
-    ...(problemType === 'naki-timing' ? ['depai'] : []),
+    ...(problemType === 'naki-timing' || problemType === 'naki-judgment' ? ['depai'] : []),
     ...(problemType === 'naki-choice' ? ['nakiChoice'] : []),
   ]
   const fallbackMode = boardLocked ? 'explanation' : 'hand'
@@ -644,7 +662,12 @@ export default function ProblemEditor({
         <select
           className="editor-type-select"
           value={problemType}
-          onChange={e => setProblemType(e.target.value)}
+          onChange={e => {
+            const type = e.target.value
+            setProblemType(type)
+            // 正解設定を開いたままタイプを変えたら、パレットの送り先も新しいタイプに合わせる
+            if (activeTab === 'answer') setPaletteMode(modeOfTab('answer', type, fallbackMode))
+          }}
         >
           {Object.entries(PROBLEM_TYPE_LABELS).map(([value, label]) => (
             <option key={value} value={value}>{label}</option>
@@ -932,6 +955,8 @@ export default function ProblemEditor({
             nakiChoices={nakiChoices}
             toggleNakiChoiceCorrect={toggleNakiChoiceCorrect}
             removeNakiChoice={removeNakiChoice}
+            callChoices={callChoices} toggleCallCorrect={toggleCallCorrect}
+            callFrom={callFrom} setCallFrom={setCallFrom}
             answerOrderRef={answerOrderRef}
             answerDragIndex={answerDragIndex} answerDropIndex={answerDropIndex}
             answerDragHandlers={answerDragHandlers}

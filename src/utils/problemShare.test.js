@@ -77,6 +77,20 @@ describe('encodeProblemParam / decodeProblemParam', () => {
     const naki = { ...full, problemType: 'naki-timing', answer: 'early' };
     expect((await decodeProblemParam(await encodeProblemParam(naki))).answer).toBe('early');
 
+    const call = {
+      ...full, problemType: 'naki-judgment',
+      nakiChoices: [
+        { call: 'pon', tiles: ['5p', '0p'], from: '上家', correct: false },
+        { call: 'kan', tiles: ['5p', '5p', '0p'], from: '上家', correct: false },
+        { call: 'chi', tiles: ['3p', '4p'], from: '上家', correct: true },
+        { call: 'no', tiles: [], from: '上家', correct: true },
+      ],
+    };
+    expect((await decodeProblemParam(await encodeProblemParam(call))).nakiChoices).toEqual(call.nakiChoices);
+    // 問題タイプと選択肢の形が食い違うURLは描画できないので無効にする
+    expect(await decodeProblemParam(await encodeProblemParam({ ...call, problemType: 'naki-choice' }))).toBeNull();
+    expect(await decodeProblemParam(await encodeProblemParam({ ...full, problemType: 'naki-judgment' }))).toBeNull();
+
     const betaori = { ...full, problemType: 'betaori', answer: '1z,6z,1m' };
     const d = await decodeProblemParam(await encodeProblemParam(betaori));
     expect(d.problemType).toBe('betaori');

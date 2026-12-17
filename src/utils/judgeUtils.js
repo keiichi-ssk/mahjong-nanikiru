@@ -1,5 +1,6 @@
 // 正誤判定ロジック（ProblemView.jsx から分離した純粋関数群）。
 // UIに依存しないためユニットテスト可能。仕様は CLAUDE.md「問題タイプ（problem_type）」を参照。
+import { callKey } from './callUtils.js';
 
 // image-quiz と未設定（null/undefined/''）は default と同じ判定を使う
 export function normalizeProblemType(problemType) {
@@ -33,6 +34,11 @@ export function judgeAnswer(problem, { selected, selectedRiichi = null }) {
 // naki-timing: early / mid / late / no の一致
 export function judgeNakiTiming(problem, selected) {
   return selected === problem.answer;
+}
+
+// naki-judgment: 選んだ鳴き方（callUtils の callKey）が正解のどれかに一致。種類も形も見る
+export function judgeNakiJudgment(nakiChoices, selectedKey) {
+  return (nakiChoices ?? []).some(c => c.correct && c.call && callKey(c) === selectedKey);
 }
 
 // betaori: 安全な順に並べた牌の完全一致（枚数・順序とも）。

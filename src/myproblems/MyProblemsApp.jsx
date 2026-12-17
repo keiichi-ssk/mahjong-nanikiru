@@ -5,10 +5,12 @@ import { toUserDb, fromUserDb, makeNewUserProblem } from '../utils/userProblemMa
 import { PROBLEM_TYPE_LABELS } from '../utils/problemConstants'
 import { normalizeProblemType } from '../utils/judgeUtils'
 import PaifuImport from './PaifuImport'
+import MiaiImport from './MiaiImport'
 import EditorGuide from './EditorGuide'
 import ShareButton from '../components/ShareButton'
 import { MAX_PROBLEMS, MAX_CATEGORIES, MAX_EXPLANATION, MAX_NOTE, insertErrorText } from './limits'
 import { snapshotToProblem } from '../utils/importBoard'
+import { readMiaiLink } from '../utils/miaiLink'
 import { openProblemShare, openTokenShare } from '../utils/shareWindow'
 import { loadGuestDraft, saveGuestDraft, clearGuestDraft } from './guestDraft'
 import { questionImagePath, QUESTION_IMAGE_BUCKET } from '../utils/questionImage'
@@ -167,7 +169,7 @@ export default function MyProblemsApp() {
   // 読み出しは初期化時の1回だけ（編集中に差し替わると ProblemEditor の中身が飛ぶため）
   const [guestDraft, setGuestDraft]         = useState(() => loadGuestDraft())
   // メイン領域の表示。'editor' = 保存済みの問題を編集 / 'paifu' = 牌譜から局面を切り出す（未保存）
-  // / 'draft' = ログイン前に作っていた下書き。
+  // / 'miai' = Miai の局面リンクから作る（未保存） / 'draft' = ログイン前に作っていた下書き。
   // ★ 下書きは通常ログイン直後に自動で未分類へ保存されるので 'draft' は**保存に失敗したときだけ**使う。
   //   そのときも**他の操作を塞がない**（問題を選べば普通に切り替わり、サイドバーの案内から開き直せる）
   const [view, setView]                     = useState('editor')
@@ -183,6 +185,10 @@ export default function MyProblemsApp() {
   const [draftCategoryId, setDraftCategoryId] = useState(null)
   // 保存済みの局面（同じ局面を続けて保存してしまわないよう画面で知らせる）
   const [savedKeys, setSavedKeys]       = useState(() => new Set())
+  // Miai の局面リンクから作った未保存の1問。{ problem, key, saved } | null
+  // key はリンクを読むたびに変え、エディタを作り直す（入力中の正解・解説を次の局面へ引き継がないため）
+  const [miai, setMiai]                 = useState(null)
+  const [miaiError, setMiaiError]       = useState('')
   const [newName, setNewName]               = useState('')
   const [editingId, setEditingId]           = useState(null)
   const [editingName, setEditingName]       = useState('')
@@ -523,9 +529,39 @@ export default function MyProblemsApp() {
     }
   }
 
-  // 牌譜から切り出した局面を1問として保存する（insert）。
+  // ===== Miai の局面リンクから作る =====
+
+  // 読み込めたら true。失敗しても、いま開いている局面はそのまま残す
+  async function loadMiaiLink(text) {
+    const result = await readMiaiLink(text)
+    if (!result.ok) { setMiaiError(result.reason); return false }
+    setMiaiError('')
+    setEditorStatus(null)   // 前の局面の「保存に失敗」などを残さない
+    setMiai(prev => ({
+      key: (prev?.key ?? 0) + 1,
+      saved: false,
+      problem: {
+        ...makeNewUserProblem(),
+        ...result.problem,
+      },
+    }))
+    return true
+  }
+
+  async function saveMiai(updated) {
+    const ok = await saveDraft(updated, {
+      kind: 'miai',
+      onInserted: () => setMiai(m => (m ? { ...m, saved: true } : m)),
+    })
+    return ok
+  }
+
+  // 牌譜や Miai から切り出した局面を1問として保存する（insert）。
   // 保存後もドラフトは残すので、続けて別の局面を切り出せる
-  async function saveDraft(updated) {
+  async function saveDraft(updated, {
+    kind = 'paifu',
+    onInserted = () => setSavedKeys(prev => new Set(prev).add(draftKey)),
+  } = {}) {
     if (!userId) return false
     const row = {
       ...toUserDb(updated, { categoryId: draftCategoryId }),
@@ -534,9 +570,9 @@ export default function MyProblemsApp() {
     const { data, error } = await supabase.from('user_problems').insert(row).select('id')
     if (error) { showSaveError(insertErrorText(error, { kind: 'problem', count: problems.length })); return false }
     if (!data || data.length === 0) { showSaveError('保存できませんでした（権限の可能性）'); return false }
-    track(EVENTS.problemSaved, { kind: 'paifu' })
+    track(EVENTS.problemSaved, { kind })
     showSaved('保存しました ✓')
-    setSavedKeys(prev => new Set(prev).add(draftKey))
+    onInserted()
     await reload()
     return true
   }
@@ -734,7 +770,10 @@ export default function MyProblemsApp() {
   // 内容を退避してからログインへ進む（戻ってきたら下の復元エディタで保存できる）
   if (!session) {
     const guestPaifu = view === 'paifu'
+    const guestMiai  = view === 'miai'
+    const guestImport = guestPaifu || guestMiai
     const guestSave = updated => {
+      if (guestMiai && !miai) { showSaveError('先にMiaiの局面のリンクを読み込んでください'); return false }
       if (!saveGuestDraft(updated)) {
         showSaveError('この環境では作りかけを保持できません。先にログインしてください')
         return false
@@ -747,8 +786,12 @@ export default function MyProblemsApp() {
         <main className="admin-main">
           <ProblemEditor
             // 局面を切り替えたら作り直す（手牌が変わる以上、入力中の正解・解説は引き継がない）
-            key={guestPaifu ? `guest-draft-${draftKey}` : 'guest'}
-            problem={guestPaifu ? (draftProblem ?? makeNewUserProblem()) : guestProblem}
+            key={guestPaifu ? `guest-draft-${draftKey}` : guestMiai ? `guest-miai-${miai?.key ?? 0}` : 'guest'}
+            problem={
+              guestPaifu ? (draftProblem ?? makeNewUserProblem())
+                : guestMiai ? (miai?.problem ?? makeNewUserProblem())
+                  : guestProblem
+            }
             prevProblem={null}
             hasNext={false}
             // 未ログインの作問。画像は Storage に置くので保存できるログイン後だけの機能
@@ -758,9 +801,9 @@ export default function MyProblemsApp() {
             hideDisabled
             hideBoardView
             hideSaveNext
-            lockBoard={guestPaifu}
+            lockBoard={guestImport}
             concealedCounts={guestPaifu ? concealedCounts : null}
-            paletteAside={<EditorGuide mode={guestPaifu ? 'paifu' : 'manual'} canSave={false} />}
+            paletteAside={<EditorGuide mode={guestPaifu ? 'paifu' : guestMiai ? 'miai' : 'manual'} canSave={false} />}
             textLimits={TEXT_LIMITS}
             saveLabel="ログインして保存"
             headerLead={
@@ -771,7 +814,7 @@ export default function MyProblemsApp() {
                   {/* 矢印は CSS（.mp-back-link::before）が付ける */}
                   <a className="mp-back-link mp-back-link--inline" href="/">座学する麻雀</a>
                   <h3 className="editor-title">何切るエディタ</h3>
-                  {guestPaifu ? (
+                  {guestImport ? (
                     <button className="mp-add-btn mp-add-btn--sm" onClick={() => setView('editor')}>
                       手で作る
                     </button>
@@ -791,12 +834,22 @@ export default function MyProblemsApp() {
                       >
                         牌譜から
                       </button>
+                      <button
+                        className="mp-add-btn mp-add-btn--sm mp-desktop-only"
+                        onClick={() => setView('miai')}
+                        title="Miaiの局面のリンクを貼り付けて問題にする"
+                      >
+                        Miaiから
+                      </button>
                     </>
                   )}
                   <span className="mp-guest-note">
                     ログインなしで作れます（保存にはログインが必要）
                   </span>
                 </div>
+                {guestMiai && (
+                  <MiaiImport loaded={!!miai} error={miaiError} onLoad={loadMiaiLink} />
+                )}
                 {guestPaifu && (
                   <PaifuImport
                     paifu={paifu}
@@ -1033,6 +1086,14 @@ export default function MyProblemsApp() {
               >
                 牌譜から
               </button>
+              <button
+                className={`mp-add-btn mp-add-btn--sm mp-desktop-only${view === 'miai' ? ' mp-add-btn--active' : ''}`}
+                onClick={() => { setDraftCategoryId(activeCatValue); setView('miai') }}
+                title="Miaiの局面のリンクを貼り付けて問題にする"
+                disabled={probFull}
+              >
+                Miaiから
+              </button>
               {/* 画像から一括作成（管理者のみ）。1枚＝1問を非表示で作り、
                   手牌・正解はあとから作問画面で入れる */}
               {isAdminUser && (
@@ -1229,6 +1290,51 @@ export default function MyProblemsApp() {
             onShare={shareFromEditor}
             onSave={saveRestoredDraft}
             onSaveAndNext={saveRestoredDraft}
+            onDelete={() => {}}
+          />
+        ) : view === 'miai' && !miai ? (
+          // リンクを読み込む前。空の盤面を保存できないよう、エディタは開かない
+          <div className="mp-placeholder">
+            {menuButton}
+            <MiaiImport error={miaiError} onLoad={loadMiaiLink} />
+            <EditorGuide mode="miai" />
+          </div>
+        ) : view === 'miai' ? (
+          <ProblemEditor
+            key={`miai-${miai.key}`}
+            problem={miai.problem}
+            prevProblem={null}
+            hasNext={false}
+            {...imageProps}
+            hideReviewed
+            hideDelete
+            hideBoardView
+            // 牌譜と同じく、実在の局面をそのまま出題するのが基本
+            lockBoard
+            paletteAside={<EditorGuide mode="miai" />}
+            textLimits={TEXT_LIMITS}
+            headerLead={
+              <>
+              {menuButton}
+              <MiaiImport
+                loaded
+                error={miaiError}
+                saved={miai.saved}
+                onLoad={loadMiaiLink}
+                categories={categories}
+                categoryId={draftCategoryId}
+                onChangeCategory={setDraftCategoryId}
+              />
+              </>
+            }
+            saveStatus={editorStatus && (
+              <span className={editorStatus.error ? 'editor-save-err' : 'editor-save-ok'}>
+                {editorStatus.text}
+              </span>
+            )}
+            onShare={shareFromEditor}
+            onSave={saveMiai}
+            onSaveAndNext={saveMiai}
             onDelete={() => {}}
           />
         ) : view === 'paifu' ? (

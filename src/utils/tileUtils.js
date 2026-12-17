@@ -124,7 +124,8 @@ export function remapProblem(problem, suitMap) {
       : problem.melds,
     discardedTile: t(problem.discardedTile),
     nakiChoices: problem.nakiChoices
-      ? problem.nakiChoices.map(c => ({ ...c, tile: t(c.tile) }))
+      // 「鳴き判断」の選択肢は tiles（手牌から出す牌）、「鳴き選択」は tile を持つ
+      ? problem.nakiChoices.map(c => (c.call ? { ...c, tiles: ts(c.tiles) } : { ...c, tile: t(c.tile) }))
       : problem.nakiChoices,
     explanation: problem.explanation
       ? problem.explanation.replace(/\[([0-9][mps])\]/g, (_, code) => `[${t(code)}]`)
