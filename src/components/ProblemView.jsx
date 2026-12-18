@@ -3,7 +3,7 @@ import TileButton from './TileButton';
 import { getTileLabel, getTileImageUrl, compareTiles, randomSuitMap, remapProblem, getDoraIndicator } from '../utils/tileUtils';
 import { getSituationText } from '../utils/categoryUtils';
 import { normalizeProblemType, isRiichiJudgmentProblem, judgeAnswer, judgeNakiTiming, judgeNakiChoice, judgeNakiJudgment, judgeBetaori, parseAnswers } from '../utils/judgeUtils';
-import { usesBoardView, usesSuitRemap, showsSituation } from '../utils/problemDisplay';
+import { usesBoardView, usesSuitRemap, showsSituation, drawnTileOf, splitHand } from '../utils/problemDisplay';
 import { buildProblemShareUrl } from '../utils/problemShare';
 import ResponsiveBoard from './ResponsiveBoard';
 import ShareButton from './ShareButton';
@@ -199,16 +199,24 @@ function OtherDiscardDisplay({ otherDiscards, jikaze = null }) {
 // 副露牌は手牌の0.9倍幅だがそのまま1枚と数え、横向き牌の広がりと区切り線・
 // 隙間ぶんは副露1組につき +0.5 枚で見込む（やや小さめに出る安全側の概算。
 // それでも収まらない極端な副露数は .hand-and-melds の overflow-x: auto に逃がす）
-function handRowUnits(tiles, melds) {
-  const hand = tiles?.length ?? 0;
+// ツモ牌を離して置く問題（hasDrawn）は、その隙間ぶん +0.3 枚を見込む
+function handRowUnits(tiles, melds, hasDrawn = false) {
+  const hand = (tiles?.length ?? 0) + (hasDrawn ? 0.3 : 0);
   if (!Array.isArray(melds) || melds.length === 0) return hand;
   const meldTiles = melds.reduce((sum, m) => sum + m.tiles.length, 0);
   return hand + meldTiles + melds.length * 0.5;
 }
 
+// 表示順の手牌。ツモ牌（drawnTileOf が null でなければ）を最後に回し、drawn: true を付ける。
+// index は元の tiles での位置。分け方は problemDisplay.splitHand が唯一の実装
+function orderedHand(tiles, drawnTile) {
+  const { hand, drawn } = splitHand(tiles ?? [], drawnTile);
+  return drawn ? [...hand, { ...drawn, drawn: true }] : hand;
+}
+
 // 手牌が未設定でも他家捨て牌は独立して表示する（問題タイプ間で挙動を揃える）。
 // 手牌と他家の捨て牌は .hand-block でまとめ、左端を縦に揃える（下の通常の何切ると同じ扱い）
-function HandDisplay({ tiles, melds, otherDiscards, jikaze }) {
+function HandDisplay({ tiles, melds, otherDiscards, jikaze, drawnTile = null }) {
   const hasMelds = Array.isArray(melds) && melds.length > 0;
   const hasHand = tiles && tiles.length > 0;
   const hasDiscards = (otherDiscards ?? []).some(od => od?.player && od.tiles?.length > 0);
@@ -217,10 +225,10 @@ function HandDisplay({ tiles, melds, otherDiscards, jikaze }) {
   return (
     <div className="hand-block">
       {hasHand && (
-        <div className="hand-and-melds" style={{ '--hand-count': handRowUnits(tiles, melds) }}>
+        <div className="hand-and-melds" style={{ '--hand-count': handRowUnits(tiles, melds, !!drawnTile) }}>
           <div className="tile-display-readonly">
-            {tiles.map((tile, i) => (
-              <div key={`${tile}-${i}`} className="tile-readonly">
+            {orderedHand(tiles, drawnTile).map(({ tile, index: i, drawn }) => (
+              <div key={`${tile}-${i}`} className={`tile-readonly${drawn ? ' tile-drawn' : ''}`}>
                 <img src={getTileImageUrl(tile)} alt={getTileLabel(tile)} />
               </div>
             ))}
@@ -494,9 +502,9 @@ function BetaoriView({ problem, onAnswer, savedAnswer, onPersist }) {
       </p>
 
       <div className="tile-selector-row">
-        <div className="hand-and-melds" style={{ '--hand-count': handRowUnits(problem.tiles, problem.melds) }}>
+        <div className="hand-and-melds" style={{ '--hand-count': handRowUnits(problem.tiles, problem.melds, !!drawnTileOf(problem)) }}>
           <div className="tile-selector">
-            {problem.tiles.map((tile, i) => {
+            {orderedHand(problem.tiles, drawnTileOf(problem)).map(({ tile, index: i, drawn }) => {
               const pos = isFirstOccurrence(tile, i) ? selectedOrder.indexOf(tile) : -1;
               return (
                 <TileButton
@@ -505,6 +513,7 @@ function BetaoriView({ problem, onAnswer, savedAnswer, onPersist }) {
                   onClick={() => toggleSelect(tile)}
                   state={getTileState(tile, i)}
                   badge={pos >= 0 ? pos + 1 : null}
+                  className={drawn ? 'tile-drawn' : ''}
                 />
               );
             })}
@@ -836,7 +845,7 @@ export default function ProblemView({ problem, index, total, onBack, onPrev, onN
       {/* ===== リーチ判断 ===== */}
       {isRiichiJudgment && (
         <>
-          <HandDisplay tiles={pv.tiles} melds={pv.melds} otherDiscards={pv.otherDiscards} jikaze={pv.jikaze} />
+          <HandDisplay tiles={pv.tiles} melds={pv.melds} otherDiscards={pv.otherDiscards} jikaze={pv.jikaze} drawnTile={drawnTileOf(pv)} />
 
           {!answered ? (
             <div className="riichi-choice-btns">
@@ -866,14 +875,15 @@ export default function ProblemView({ problem, index, total, onBack, onPrev, onN
           <div className="hand-block">
           {p.tiles && p.tiles.length > 0 && (
             <div className="tile-selector-row">
-              <div className="hand-and-melds" style={{ '--hand-count': handRowUnits(p.tiles, p.melds) }}>
+              <div className="hand-and-melds" style={{ '--hand-count': handRowUnits(p.tiles, p.melds, !!drawnTileOf(p)) }}>
                 <div className="tile-selector">
-                  {p.tiles.map((tile, i) => (
+                  {orderedHand(p.tiles, drawnTileOf(p)).map(({ tile, index: i, drawn }) => (
                     <TileButton
                       key={`${tile}-${i}`}
                       tile={tile}
                       onClick={() => handleSelect(tile)}
                       state={getTileState(tile)}
+                      className={drawn ? 'tile-drawn' : ''}
                     />
                   ))}
                 </div>

@@ -87,6 +87,9 @@ export function makeBoardSnapshot(partial = {}) {
     // 「この牌を鳴くか」を問う問題タイプ（naki-timing / naki-choice）で使う。
     // 何切るの局面（自分のツモ番）では null
     lastDiscard: partial.lastDiscard ?? null,
+    // 自分が直前に引いた牌（手牌に含まれる1枚）。problem.drawnTile になる。
+    // 自分の打牌の直前（ツモの直後）だけ値を持ち、鳴いた直後や他家の打牌の局面では null
+    drawnTile: partial.drawnTile ?? null,
     seats: Object.fromEntries(
       WINDS.map(w => [w, { ...makeEmptySeat(), ...(partial.seats?.[w] ?? {}) }])
     ),
@@ -174,6 +177,8 @@ export function snapshotToProblem(snapshot) {
     otherDiscards: toOtherDiscards(s),
     // 鳴き系の問題タイプが使う「鳴く対象の牌」。何切るの局面では null になる
     discardedTile: s.lastDiscard?.tile ?? null,
+    // ツモ牌。手牌に無い値は持ち込まない（表示側も同じ条件で無視するが、データに残さない）
+    drawnTile:     (self?.hand ?? []).includes(s.drawnTile) ? s.drawnTile : null,
   };
 }
 

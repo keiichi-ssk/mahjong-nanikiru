@@ -142,6 +142,7 @@ describe('remapProblem（スーツ置換）', () => {
     riichi: true,
     melds: [{ type: 'pon', tiles: ['4m', '4m', '4m'] }],
     discardedTile: '2p',
+    drawnTile: '0m',
     nakiChoices: [{ tile: '6s', correct: true }, { tile: '8p', correct: false }],
     explanation: 'ここは[3m]切り。[1z]は残す。',
     note: '上家が[7p]を切った直後。',
@@ -161,6 +162,7 @@ describe('remapProblem（スーツ置換）', () => {
     expect(remapped.answer).toBe('5s');
     expect(remapped.dora).toBe('3m');
     expect(remapped.discardedTile).toBe('2s');
+    expect(remapped.drawnTile).toBe('0p');
   });
 
   it('ankan: 形式の answer も中の牌だけ置換される', () => {

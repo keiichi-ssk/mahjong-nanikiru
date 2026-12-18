@@ -51,6 +51,7 @@ describe('実際のリンク', () => {
       // 西家のリーチ棒が反映された、その時点の点数
       scores: { 東: 26000, 南: 26000, 西: 24000, 北: 22000, kyotaku: 2000 },
       discardedTile: null,
+      drawnTile: '8m',
       title: '東1局 1本場 13巡目',
     });
   });
@@ -74,6 +75,7 @@ describe('実際のリンク', () => {
     expect(kind).toBe('call');
     expect(problem.tiles).toHaveLength(13);
     expect(problem.discardedTile).toBe('3z');
+    expect(problem.drawnTile).toBeNull();   // 他家が切った直後はツモしていない
     expect(problem.problemType).toBe('naki-judgment');
     expect(problem.nakiChoices.at(-1)).toEqual({ call: 'no', tiles: [], from: '下家', correct: false });
     expect(problem.junme).toBe(4);

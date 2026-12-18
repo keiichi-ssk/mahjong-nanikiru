@@ -190,6 +190,14 @@ describe('listSteps / snapshotAt（局面を1手ずつ扱う）', () => {
     expect(p.tiles).toHaveLength(14);
   });
 
+  it('ツモの直後は引いた牌がツモ牌になり、他家の手番では入らない', () => {
+    const steps = listSteps(paifu, 0);
+    const own = steps.findIndex(s => s.kind === 'tsumo' && s.player === 0);
+    expect(snapshotToProblem(snapshotAt(paifu, 0, own, { seat: 0 }).snapshot).drawnTile).toBe(steps[own].tile);
+    const other = steps.findIndex(s => s.kind === 'tsumo' && s.player === 1);
+    expect(snapshotToProblem(snapshotAt(paifu, 0, other, { seat: 0 }).snapshot).drawnTile).toBeNull();
+  });
+
   it('存在しないステップは null', () => {
     expect(snapshotAt(paifu, 0, 9999, { seat: 0 })).toBeNull();
     expect(snapshotAt(paifu, 99, 0, { seat: 0 })).toBeNull();

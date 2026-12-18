@@ -119,6 +119,7 @@ export function remapProblem(problem, suitMap) {
     answer: remapAnswer(problem.answer, suitMap),
     dora: t(problem.dora),
     kanDora: ts(problem.kanDora),
+    drawnTile: t(problem.drawnTile),
     melds: problem.melds
       ? problem.melds.map(meld => ({ ...meld, tiles: ts(meld.tiles) }))
       : problem.melds,

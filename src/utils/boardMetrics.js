@@ -22,6 +22,15 @@ export const WALL_TILE = { w: 23, h: 30, gap: 2, meldGap: 6 };
 // admin.css の .board-empty-text の width と必ず揃えること
 export const EMPTY_HAND_LEN = 150;
 
+// ツモ牌と手牌の間に足す隙間（board.css の .board-tile-btn--drawn の margin-left と揃えること）
+export const DRAWN_TILE_GAP = 8;
+
+// 自分の手牌の長さ。ツモ牌を離して置くぶんの隙間も含める
+export function selfHandLength(count, hasDrawn = false) {
+  if (count === 0) return EMPTY_HAND_LEN;
+  return handLength(count, HAND_TILE) + (hasDrawn ? DRAWN_TILE_GAP : 0);
+}
+
 // 手牌の並びの長さ（その家から見た横幅）
 export function handLength(count, size) {
   return count > 0 ? count * size.w + (count - 1) * size.gap : 0;
@@ -61,7 +70,7 @@ export function meldsWidth(melds, size = TILE) {
 //   牌の寸法や盤面のグリッドを変えたら測り直すこと
 const SELF_HAND_ROW_INSET = 102;
 
-export function selfHandRowWidth(tiles = [], melds = []) {
-  const handLen = tiles.length > 0 ? handLength(tiles.length, HAND_TILE) : EMPTY_HAND_LEN;
+export function selfHandRowWidth(tiles = [], melds = [], hasDrawn = false) {
+  const handLen = selfHandLength(tiles.length, hasDrawn);
   return SELF_HAND_ROW_INSET + handLen + 8 + meldsWidth(melds, HAND_TILE);
 }

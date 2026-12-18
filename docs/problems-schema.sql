@@ -142,3 +142,20 @@ alter table public.problems add column if not exists kan_dora jsonb;
 -- 検証（全行 null であること）
 --
 -- select count(*) filter (where kan_dora is not null) from public.problems;
+
+
+-- ------------------------------------------------------------
+-- 10. ツモ牌の列を追加する（2026-12-18）
+--
+--    drawn_tile … 手牌（tiles・14枚）のうち、どれが引いてきた牌かを表す牌コード。例 '8m'
+--                 手牌は14枚のまま持ち、表示のときにこの1枚だけを右端に離して置く。
+--                 無い＝ null（従来どおり14枚を並べる）。
+--    toDb を自作問題と共有しているので user_problems にも同じ列が要る（user-problems-schema.sql）。
+--    ★ 先にこの SQL を実行してからコードを反映すること（逆だと保存が「存在しない列」で失敗する）
+-- ------------------------------------------------------------
+
+alter table public.problems add column if not exists drawn_tile text;
+
+-- 検証（全行 null であること）
+--
+-- select count(*) filter (where drawn_tile is not null) from public.problems;

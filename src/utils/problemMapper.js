@@ -63,6 +63,8 @@ export function fromDb(p) {
     // カンドラ（ドラそのもの）の配列。後から追加した列で、牌譜から取り込んだ問題だけが持つ。
     // 無い＝ null（空配列にはしない。toDb も空なら null で書く）
     kanDora:          normalizeKanDora(p.kan_dora),
+    // ツモ牌（手牌14枚のうち引いてきた1枚）。後から追加した列で、無ければ null
+    drawnTile:        p.drawn_tile || null,
     // honba は後から追加したカラム。古い行には無いので null に正規化する
     honba:            p.honba ?? null,
     // 副露の「鳴いた元」(from) は旧データに無いため、読み込み時に補完する（暗槓は null）。
@@ -89,6 +91,7 @@ export function newProblemBase() {
     answer:           '',
     dora:             null,
     kanDora:          null,
+    drawnTile:        null,
     riichi:           null,
     melds:            [],
     explanation:      '',
@@ -112,6 +115,7 @@ export function toDb(p) {
     answer:             p.answer ?? '',
     dora:               p.dora ?? '',
     kan_dora:           normalizeKanDora(p.kanDora),
+    drawn_tile:         p.drawnTile || null,
     riichi:             p.riichi ?? null,
     explanation:        p.explanation ?? '',
     reviewed:           p.reviewed ?? false,

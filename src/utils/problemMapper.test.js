@@ -10,6 +10,7 @@ const fullRow = {
   answer: '5z',
   dora: '1m',
   kan_dora: ['2p', '6z'],
+  drawn_tile: '5z',
   riichi: true,
   explanation: 'ここは[5z]切り。',
   reviewed: true,
@@ -52,6 +53,13 @@ describe('fromDb（DB行 → アプリ内オブジェクト）', () => {
 
   it('other_discard の空配列は null に正規化される', () => {
     expect(fromDb({ ...fullRow, other_discard: [] }).otherDiscards).toBeNull();
+  });
+
+  it('drawn_tile は牌コードのまま / 無い・空文字は null になる', () => {
+    expect(fromDb(fullRow).drawnTile).toBe('5z');
+    expect(fromDb({ ...fullRow, drawn_tile: undefined }).drawnTile).toBeNull();
+    expect(fromDb({ ...fullRow, drawn_tile: '' }).drawnTile).toBeNull();
+    expect(toDb({ ...fromDb(fullRow), drawnTile: null }).drawn_tile).toBeNull();
   });
 
   it('kan_dora は配列のまま / 無い・空配列・不正値は null になる', () => {
@@ -146,6 +154,7 @@ describe('toDb（アプリ内オブジェクト → DB行）', () => {
       answer: '',
       dora: '',
       kan_dora: null,
+      drawn_tile: null,
       riichi: null,
       explanation: '',
       reviewed: false,
@@ -205,6 +214,7 @@ describe('newProblemBase（新規作成の初期値）', () => {
       answer: '',
       dora: '',
       kan_dora: null,
+      drawn_tile: null,
       riichi: null,
       explanation: '',
       disabled: false,

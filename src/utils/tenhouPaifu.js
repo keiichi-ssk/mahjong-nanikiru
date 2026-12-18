@@ -442,6 +442,8 @@ function buildSnapshot(step, seat, meta) {
     }])),
     // 直前に切られた牌。problem.discardedTile になり、鳴き系の問題タイプで使う
     lastDiscard: step.lastDiscard ?? null,
+    // 視点の席がツモした直後なら、その牌がツモ牌（鳴いた直後はツモしていないので無し）
+    drawnTile: step.kind === 'tsumo' && step.player === seat ? step.tile : null,
   });
 }
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { usesBoardView, usesSuitRemap, showsSituation } from './problemDisplay';
+import { usesBoardView, usesSuitRemap, showsSituation, drawnTileOf, splitHand } from './problemDisplay';
 
 describe('usesBoardView', () => {
   it('自作問題は盤面で出す', () => {
@@ -77,5 +77,39 @@ describe('usesSuitRemap', () => {
   it('problem が無くても落ちない', () => {
     expect(usesSuitRemap(null)).toBe(false);
     expect(usesSuitRemap(undefined)).toBe(false);
+  });
+});
+
+describe('drawnTileOf（ツモ牌を離して見せるか）', () => {
+  const hand14 = ['1m', '2m', '3m', '4p', '5p', '6p', '7s', '8s', '9s', '1z', '1z', '5z', '5z', '9m'];
+  it('手牌から選ぶ問題で、手牌にあり枚数がツモ直後のときだけ', () => {
+    for (const problemType of [undefined, 'default', 'riichi-judgment', 'betaori']) {
+      expect(drawnTileOf({ tiles: hand14, drawnTile: '9m', problemType })).toBe('9m');
+    }
+    // 鳴き系は他家の打牌に対する問題なので出さない
+    for (const problemType of ['naki-judgment', 'naki-timing', 'naki-choice']) {
+      expect(drawnTileOf({ tiles: hand14, drawnTile: '9m', problemType })).toBeNull();
+    }
+    expect(drawnTileOf({ tiles: hand14, drawnTile: '8m' })).toBeNull();          // 手牌に無い
+    expect(drawnTileOf({ tiles: hand14.slice(0, 13), drawnTile: '1m' })).toBeNull(); // 13枚
+    expect(drawnTileOf({ tiles: hand14.slice(0, 11), drawnTile: '1m' })).toBe('1m'); // 副露1つ
+    expect(drawnTileOf({ tiles: hand14 })).toBeNull();
+    expect(drawnTileOf(null)).toBeNull();
+  });
+});
+
+describe('splitHand', () => {
+  it('ツモ牌（同じ牌が複数なら最後の1枚）を分け、元の位置を保つ', () => {
+    expect(splitHand(['1z', '5z', '5z'], '5z')).toEqual({
+      hand: [{ tile: '1z', index: 0 }, { tile: '5z', index: 1 }],
+      drawn: { tile: '5z', index: 2 },
+    });
+  });
+  it('ツモ牌が無ければ全部が手牌', () => {
+    expect(splitHand(['1z', '5z'], null)).toEqual({
+      hand: [{ tile: '1z', index: 0 }, { tile: '5z', index: 1 }],
+      drawn: null,
+    });
+    expect(splitHand(['1z'], '9m').drawn).toBeNull();
   });
 });

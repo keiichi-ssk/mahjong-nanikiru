@@ -12,10 +12,11 @@
 import { getTileImageUrl, getTileLabel, getDoraIndicator } from '../utils/tileUtils'
 import { getMeldTileRole, KYOKU_OPTIONS } from '../utils/problemConstants'
 import { seatWinds, collectCalledTiles, buildRiver } from '../utils/boardUtils'
+import { splitHand } from '../utils/problemDisplay'
 // 牌の寸法と長さの計算（ResponsiveBoard も使うので別ファイルに置いてある）
 import {
-  RIVER_COLUMNS, TILE, HAND_TILE, WALL_TILE, EMPTY_HAND_LEN,
-  handLength, riverSize, meldsWidth,
+  RIVER_COLUMNS, TILE, HAND_TILE, WALL_TILE,
+  handLength, riverSize, meldsWidth, selfHandLength,
 } from '../utils/boardMetrics'
 
 // 手牌の置き場は各辺いっぱい。手牌は辺の中央、副露はその家から見た右端に置き、
@@ -232,6 +233,8 @@ function BoardSelect({ value, onChange, options, suffix = '', title }) {
 
 export default function BoardView({
   tiles = [], melds = [], dora, answerList = [],
+  // ツモ牌（表示するかは呼び出し側が problemDisplay.drawnTileOf で決めて渡す）。null なら14枚をそのまま並べる
+  drawnTile = null,
   // カンドラ（ドラそのもの）の配列。牌譜から取り込んだ問題だけが持つ。無ければ null
   kanDora = null,
   bakaze, kyoku, honba, jikaze, junme, scores, otherDiscards = [],
@@ -520,14 +523,18 @@ export default function BoardView({
               (!readOnly && tiles.length === 0 ? ' board-area--empty' : '')
             }
             style={seatVars(
-              tiles.length > 0 ? handLength(tiles.length, HAND_TILE) : EMPTY_HAND_LEN,
+              selfHandLength(tiles.length, !!drawnTile),
               meldsWidth(melds, HAND_TILE),
               HAND_TILE.h,
             )}
           >
             <div className="board-hand-row">
               <div className="board-hand-tiles board-seat-hand-slot">
-                {tiles.map((tile, i) => {
+                {(() => {
+                  const { hand, drawn } = splitHand(tiles, drawnTile)
+                  return drawn ? [...hand, { ...drawn, drawn: true }] : hand
+                })().map(({ tile, index: i, drawn }) => {
+                  const btnClass = 'board-tile-btn' + (drawn ? ' board-tile-btn--drawn' : '')
                   const tileEl = (
                     <BoardTile
                       tile={tile}
@@ -536,12 +543,12 @@ export default function BoardView({
                     />
                   )
                   return readOnly ? (
-                    <span key={i} className="board-tile-btn">{tileEl}</span>
+                    <span key={i} className={btnClass}>{tileEl}</span>
                   ) : (
                     <button
                       key={i}
                       type="button"
-                      className="board-tile-btn"
+                      className={btnClass}
                       onClick={() => handEditable ? onRemoveHandTile?.(i) : onSelectArea('hand')}
                       title={handEditable ? 'クリックで削除' : '手牌を編集'}
                     >

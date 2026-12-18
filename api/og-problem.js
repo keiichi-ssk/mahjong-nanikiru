@@ -24,6 +24,7 @@ import { fetchSharedProblem, isShareToken } from './_lib/sharedProblem.js';
 import { getTileImageUrl, getDoraIndicator } from '../src/utils/tileUtils.js';
 import { seatWinds, collectCalledTiles, buildRiver } from '../src/utils/boardUtils.js';
 import { getMeldTileRole } from '../src/utils/problemConstants.js';
+import { drawnTileOf, splitHand } from '../src/utils/problemDisplay.js';
 
 export const config = { runtime: 'edge' };
 
@@ -238,8 +239,11 @@ const meldWidth = (meld, size) =>
     0,
   ) + (meld.tiles.length - 1);
 
-const handRowWidth = (hand, melds, size) =>
-  hand.length * size.w + Math.max(0, hand.length - 1) * 2
+// ツモ牌と手牌の間の隙間（出題画面の .tile-drawn と同じ考え方）
+const DRAWN_GAP = 8;
+
+const handRowWidth = (hand, melds, size, hasDrawn = false) =>
+  hand.length * size.w + Math.max(0, hand.length - 1) * 2 + (hasDrawn ? DRAWN_GAP : 0)
   + melds.reduce((w, m) => w + meldWidth(m, size), 0)
   + Math.max(0, melds.length - 1) * 6
   + (melds.length > 0 ? 10 : 0);
@@ -317,7 +321,10 @@ export default async function handler(req) {
 
   // 大明槓を4組並べるような極端な形は 30×41 のままだと卓からはみ出すので、その場合だけ縮める
   // （左右に少し余白が残るよう、内寸そのものではなく HAND_ROW_MAX に収める）
-  const handScale = Math.min(1, HAND_ROW_MAX / handRowWidth(hand, melds, HAND));
+  // ツモ牌は右端に離して置く。手牌がフォールバック（問題が読めない）のときは出さない
+  const drawnTile = problem?.tiles?.length ? drawnTileOf(problem) : null;
+  const { hand: handItems, drawn: drawnItem } = splitHand(hand, drawnTile);
+  const handScale = Math.min(1, HAND_ROW_MAX / handRowWidth(hand, melds, HAND, !!drawnItem));
   const handTile = { w: Math.floor(HAND.w * handScale), h: Math.floor(HAND.h * handScale) };
 
   // ★ problem.dora は「ドラそのもの」。卓に置くのは**ドラ表示牌**（1つ前の牌）なので必ず変換する
@@ -455,7 +462,15 @@ export default async function handler(req) {
             children: [
               {
                 type: 'div',
-                props: { style: { display: 'flex', gap: 2 }, children: hand.map(t => tileNode(uriOf[t], handTile)) },
+                props: {
+                  style: { display: 'flex', gap: 2 },
+                  children: [
+                    ...handItems.map(({ tile }) => tileNode(uriOf[tile], handTile)),
+                    ...(drawnItem
+                      ? [{ type: 'div', props: { style: { display: 'flex', marginLeft: DRAWN_GAP }, children: tileNode(uriOf[drawnItem.tile], handTile) } }]
+                      : []),
+                  ],
+                },
               },
               ...(melds.length > 0
                 ? [{

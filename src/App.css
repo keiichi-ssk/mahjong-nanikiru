@@ -1245,6 +1245,11 @@
   align-items: flex-end;
 }
 
+/* ツモ牌は手牌の右端に少し離して置く（実際の卓と同じ見え方）。並べる順は ProblemView の orderedHand */
+.tile-drawn {
+  margin-left: 8px;
+}
+
 /* ===== 鳴き牌エリア ===== */
 .melds-area {
   display: flex;

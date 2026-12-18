@@ -152,6 +152,8 @@ export function snapshotFromMjai({ seat, events }) {
     lastDiscard: kind === 'call'
       ? { wind: windOf(last.actor), tile: tileOrThrow(last.pai) }
       : null,
+    // 引いてきた牌。鳴いた直後の局面では null が入っている
+    drawnTile: kind === 'discard' ? parseMjaiTile(last.tehai_drawn) : null,
   });
   return { snapshot, kind };
 }

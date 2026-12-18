@@ -58,3 +58,31 @@ export function usesSuitRemap(problem) {
   if ((problem.problemType ?? 'default') === 'image-quiz') return false;
   return true;
 }
+
+// ツモ牌を右端に離して見せる問題タイプ（手牌から1枚を選ぶ・手牌を見て判断するもの）。
+// 鳴き系は他家の打牌に対する問題で手牌が13枚なので、ツモ牌は無い
+const DRAWN_TILE_TYPES = ['default', 'image-quiz', 'riichi-judgment', 'betaori'];
+
+/**
+ * 表示に使うツモ牌。出さない場合は null。
+ * 手牌に無い牌や、ツモの直後ではない枚数（14 − 3×副露数 以外）の手牌では出さない。
+ * **条件をコンポーネントに書き戻さないこと。**
+ */
+export function drawnTileOf(problem) {
+  const tile = problem?.drawnTile;
+  const tiles = problem?.tiles ?? [];
+  if (!tile || !tiles.includes(tile) || tiles.length % 3 !== 2) return null;
+  return DRAWN_TILE_TYPES.includes(problem.problemType ?? 'default') ? tile : null;
+}
+
+/**
+ * 手牌を「理牌した残り」と「ツモ牌」に分ける。index は元の tiles での位置
+ * （管理画面の盤面がクリックした牌を消すのに使う）。
+ * 同じ牌が複数あるときは最後の1枚をツモ牌にする。drawnTile が null なら全部 hand。
+ */
+export function splitHand(tiles = [], drawnTile = null) {
+  const items = tiles.map((tile, index) => ({ tile, index }));
+  const at = drawnTile ? tiles.lastIndexOf(drawnTile) : -1;
+  if (at < 0) return { hand: items, drawn: null };
+  return { hand: items.filter(x => x.index !== at), drawn: items[at] };
+}

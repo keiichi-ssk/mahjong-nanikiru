@@ -650,3 +650,20 @@ alter table public.user_problems add column if not exists kan_dora jsonb;
 -- 検証
 --
 -- select id, dora, kan_dora from public.user_problems where kan_dora is not null;
+
+
+-- ============================================================
+-- ツモ牌の列を追加する（2026-12-18）
+--
+--   drawn_tile … 手牌14枚のうち、引いてきた牌の牌コード。無い＝ null。
+--   ★ problems にも同じ列を足す（problems-schema.sql の 10.）。toDb を共有しているため。
+--   ★ 既存の GRANT はテーブル単位なので追加の GRANT は不要。
+--   ★ api/_lib/sharedProblem.js の COLUMNS にもこの列を足している。
+--     列が無いまま本番に出すと共有ページが 400 で開けなくなるので、必ず先に実行すること
+-- ============================================================
+
+alter table public.user_problems add column if not exists drawn_tile text;
+
+-- 検証
+--
+-- select id, tiles, drawn_tile from public.user_problems where drawn_tile is not null;

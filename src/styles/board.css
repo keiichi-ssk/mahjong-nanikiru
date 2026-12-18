@@ -558,6 +558,11 @@
   gap: 3px;
 }
 
+/* ツモ牌は手牌の右端に少し離して置く。幅は boardMetrics.js の DRAWN_TILE_GAP と揃えること */
+.board-tile-btn--drawn {
+  margin-left: 8px;
+}
+
 /* 手牌が空のときのプレースホルダー。button なので UA の背景・枠を消して卓に溶け込ませる
    （素の button だと灰色の箱が卓の上に浮いて見える） */
 .board-empty-text {

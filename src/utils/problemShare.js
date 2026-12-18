@@ -251,6 +251,8 @@ export async function encodeProblemParam(problem) {
     d: encTile(problem.dora),
     // カンドラ（牌譜から取り込んだ問題だけが持つ）。無ければキーごと入れない
     ...(problem.kanDora?.length ? { x: encTiles(problem.kanDora) } : {}),
+    // ツモ牌。無ければキーごと入れない（無い旧URLもそのまま読める）
+    ...(problem.drawnTile ? { w: encTile(problem.drawnTile) } : {}),
     r: problem.riichi ?? null,
     y: problem.problemType ?? 'default',
     c: encTile(problem.discardedTile),
@@ -332,6 +334,9 @@ export async function decodeProblemParam(param) {
     if (!list || list.length > MAX_KAN_DORA) return null;
     kanDora = list.length > 0 ? list : null;
   }
+  // ★ w（ツモ牌）は後から足した。無い旧URLもそのまま受理すること
+  const drawnTile = c.w ? CHAR_TO_TILE[c.w] : null;
+  if (c.w && !drawnTile) return null;
   const discardedTile = c.c ? CHAR_TO_TILE[c.c] : null;
   if (c.c && !discardedTile) return null;
 
@@ -361,6 +366,7 @@ export async function decodeProblemParam(param) {
     answer: text(c.a),
     dora,
     kanDora,
+    drawnTile,
     riichi,
     problemType,
     discardedTile,

@@ -217,6 +217,7 @@ describe('snapshotToProblem（BoardSnapshot → problem）', () => {
     scores:      'problem.scores',
     seats:       'problem.tiles / melds / otherDiscards',
     lastDiscard: 'problem.discardedTile',
+    drawnTile:   'problem.drawnTile（自風の手牌にあるときだけ）',
   };
   const SEAT_FIELD_TARGETS = {
     hand:        '自風の席 → problem.tiles',
@@ -262,6 +263,16 @@ describe('snapshotToProblem（BoardSnapshot → problem）', () => {
         { player: '南', tiles: ['9p'], tsumogiri: null, riichiIndex: null, melds: [] },
       ],
       discardedTile: null,
+      drawnTile: null,
+    });
+  });
+
+  describe('drawnTile', () => {
+    it('自分の手牌にある牌だけがツモ牌になる', () => {
+      const make = drawnTile => snapshotToProblem({ jikaze: '東', drawnTile, seats: { 東: { hand: ['1m', '9p'] } } });
+      expect(make('9p').drawnTile).toBe('9p');
+      expect(make('5s').drawnTile).toBeNull();
+      expect(make(null).drawnTile).toBeNull();
     });
   });
 

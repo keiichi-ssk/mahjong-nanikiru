@@ -39,7 +39,7 @@ export default function ResponsiveBoard({ hideSelfHand = false, readOnly = true,
   // 足りないと手牌が卓の左へはみ出す（理由は BoardView の selfHandRowWidth を参照）
   const baseWidth = hideSelfHand
     ? BASE_WIDTH
-    : Math.max(BASE_WIDTH, selfHandRowWidth(boardProps.tiles, boardProps.melds));
+    : Math.max(BASE_WIDTH, selfHandRowWidth(boardProps.tiles, boardProps.melds, !!boardProps.drawnTile));
 
   useEffect(() => {
     const el = outerRef.current;

@@ -12,6 +12,7 @@ const full = {
   answer: '9m,ankan:5z',
   dora: '4z',
   kanDora: ['0m', '1z'],
+  drawnTile: '9m',
   riichi: false,
   problemType: 'default',
   discardedTile: '3p',

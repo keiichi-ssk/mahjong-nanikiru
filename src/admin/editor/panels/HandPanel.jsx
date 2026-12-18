@@ -1,4 +1,5 @@
 import { MELD_TYPE_LABELS } from '../../../utils/problemConstants'
+import { getTileImageUrl, getTileLabel } from '../../../utils/tileUtils'
 import { newAddingMeld } from '../constants'
 import { MeldPreview, MeldFromSelect, MeldTypeTabs, MeldAddingPanel } from '../MeldParts'
 
@@ -7,6 +8,7 @@ import { MeldPreview, MeldFromSelect, MeldTypeTabs, MeldAddingPanel } from '../M
 // （右パネルに手牌の一覧を戻さないこと。1画面で編集できる縦の長さを保つため）
 export default function HandPanel({
   tiles, setTiles, tilesInput, setTilesInput, applyTilesText,
+  drawnTile, setDrawnTile,
   melds, updateMeldFrom, removeMeld,
   addingMeld, setAddingMeld, startAddMeld, removeTileFromMeld, changeAddingMeldFrom,
   paletteTab, noteEditor,
@@ -41,6 +43,30 @@ export default function HandPanel({
           全削除
         </button>
       </div>
+
+      <div className="palette-tab-divider" />
+      {/* ツモ牌。出題画面と盤面では手牌の右端に離して置く（何切る・リーチ判断・ベタオリのみ） */}
+      <div className="editor-section-label">ツモ牌（引いてきた牌・任意）</div>
+      {tiles.length > 0 ? (
+        <div className="editor-ankan-options">
+          {[...new Set(tiles)].map(t => (
+            <button
+              key={t}
+              className={`editor-ankan-btn${drawnTile === t ? ' editor-ankan-btn--active' : ''}`}
+              aria-pressed={drawnTile === t}
+              title={getTileLabel(t)}
+              onClick={() => setDrawnTile(drawnTile === t ? null : t)}
+            >
+              <img src={getTileImageUrl(t)} alt={getTileLabel(t)} />
+            </button>
+          ))}
+        </div>
+      ) : (
+        <span className="editor-empty">手牌を入れると選べます</span>
+      )}
+      {tiles.length > 0 && tiles.length % 3 !== 2 && (
+        <div className="editor-current">手牌が{tiles.length}枚なので、ツモ牌は表示されません（14枚−副露×3枚のときだけ出ます）</div>
+      )}
 
       <div className="palette-tab-divider" />
       <div className="editor-section-label">

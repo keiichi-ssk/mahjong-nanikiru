@@ -3,6 +3,7 @@ import { getTileLabel, sortTiles, getDoraIndicator, getDoraFromIndicator } from 
 import { normalizeProblemType, parseAnswers } from '../utils/judgeUtils'
 import { pruneAnswers } from '../utils/answerEdit'
 import { buildCallChoices, callFromOf, callKey } from '../utils/callUtils'
+import { drawnTileOf } from '../utils/problemDisplay'
 import {
   MELD_TYPE_LABELS, MELD_TILE_COUNT, normalizeMelds, PROBLEM_TYPE_LABELS,
 } from '../utils/problemConstants'
@@ -104,6 +105,9 @@ export default function ProblemEditor({
   // 旧タイプ image-quiz は default に正規化する（画像は全タイプ共通の付加情報になった）
   const [problemType,   setProblemType]   = useState(normalizeProblemType(problem.problemType))
   const [discardedTile, setDiscardedTile] = useState(problem.discardedTile ?? null)
+  // ツモ牌（手牌のうち引いてきた1枚）。手牌から消えたら持ち越さないよう、使うときは手牌と突き合わせる
+  const [drawnTileRaw,  setDrawnTile]     = useState(problem.drawnTile ?? null)
+  const drawnTile = tiles.includes(drawnTileRaw) ? drawnTileRaw : null
   // 「鳴き選択」の候補。「鳴き判断」の選択肢（call を持つ）は形が違うので混ぜない
   const [nakiChoices,   setNakiChoices]   = useState(() => (problem.nakiChoices ?? []).filter(c => !c.call))
   // 「鳴き判断」の選択肢は手牌・出た牌・誰が切ったかから毎回作る（callChoices）。
@@ -392,6 +396,7 @@ export default function ProblemEditor({
     boardView,
     problemType,
     discardedTile:    discardedTile || null,
+    drawnTile,
     nakiChoices:      problemType === 'naki-judgment' ? callChoices : nakiChoices,
     questionImageUrl: questionImageUrl || null,
     bakaze,
@@ -414,7 +419,7 @@ export default function ProblemEditor({
       })
       return valid.length > 0 ? valid : null
     })(),
-  }), [problem, tiles, answer, dora, riichi, melds, explanation, reviewed, disabled, boardView, problemType, discardedTile, nakiChoices, callChoices, questionImageUrl, bakaze, kyoku, honba, jikaze, junme, scores, note, otherDiscards])
+  }), [problem, tiles, answer, dora, riichi, melds, explanation, reviewed, disabled, boardView, problemType, discardedTile, drawnTile, nakiChoices, callChoices, questionImageUrl, bakaze, kyoku, honba, jikaze, junme, scores, note, otherDiscards])
 
   // 副露だけ設定しても「家＋捨て牌」が揃わない限り保存されない（保存条件は捨て牌ベースのまま）
   // 正解の配列表現（表示・選択状態の判定用。answer 本体はカンマ区切り文字列のまま）
@@ -769,6 +774,8 @@ export default function ProblemEditor({
 
   const boardProps = {
     tiles, melds, dora, answerList,
+    // ツモ牌を離して置くかは出題画面と同じ判定（problemDisplay.drawnTileOf）に任せる
+    drawnTile: drawnTileOf({ tiles, drawnTile, problemType }),
     // カンドラは牌譜から取り込んだときだけ持つ。エディタでは編集しないので problem の値をそのまま渡す
     kanDora: problem.kanDora ?? null,
     bakaze, kyoku, honba, jikaze, junme,
@@ -902,6 +909,7 @@ export default function ProblemEditor({
         {activePanel === 'hand' && (
           <HandPanel
             tiles={tiles} setTiles={setTiles}
+            drawnTile={drawnTile} setDrawnTile={setDrawnTile}
             tilesInput={tilesInput} setTilesInput={setTilesInput} applyTilesText={applyTilesText}
             melds={melds} updateMeldFrom={updateMeldFrom} removeMeld={removeMeld}
             addingMeld={addingMeld} setAddingMeld={setAddingMeld} startAddMeld={startAddMeld}
