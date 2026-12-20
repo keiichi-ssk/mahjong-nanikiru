@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { getTileLabel, sortTiles, getDoraIndicator, getDoraFromIndicator } from '../utils/tileUtils'
 import { normalizeProblemType, parseAnswers } from '../utils/judgeUtils'
 import { pruneAnswers } from '../utils/answerEdit'
-import { buildCallChoices, callFromOf, callKey } from '../utils/callUtils'
+import { buildCallChoices, callFromOf, callKey, asksDiscard } from '../utils/callUtils'
 import { drawnTileOf } from '../utils/problemDisplay'
 import {
   MELD_TYPE_LABELS, MELD_TILE_COUNT, normalizeMelds, PROBLEM_TYPE_LABELS,
@@ -116,9 +116,18 @@ export default function ProblemEditor({
   const [callCorrectKeys, setCallCorrectKeys] = useState(
     () => (problem.nakiChoices ?? []).filter(c => c.call && c.correct).map(callKey)
   )
+  // 鳴いた後の打牌も問うか（立体何切る）と、鳴き方ごとの正解の打牌 { callKey: [牌] }。
+  // 選択肢を作り直すときに、成り立たなくなった打牌（喰い替え・手牌に無い）は buildCallChoices が落とす
+  const [askCallDiscard, setAskCallDiscard] = useState(() => asksDiscard(problem.nakiChoices))
+  const [callDiscards,   setCallDiscards]   = useState(() => Object.fromEntries(
+    (problem.nakiChoices ?? []).filter(c => c.call && c.discards).map(c => [callKey(c), c.discards])
+  ))
   const callChoices = useMemo(
-    () => buildCallChoices({ tiles, discardedTile, from: callFrom, correctKeys: callCorrectKeys }),
-    [tiles, discardedTile, callFrom, callCorrectKeys]
+    () => buildCallChoices({
+      tiles, discardedTile, from: callFrom, correctKeys: callCorrectKeys,
+      discards: askCallDiscard ? callDiscards : null,
+    }),
+    [tiles, discardedTile, callFrom, callCorrectKeys, askCallDiscard, callDiscards]
   )
   const [tilesInput,       setTilesInput]       = useState('')
   const [questionImageUrl, setQuestionImageUrl] = useState(problem.questionImageUrl ?? null)
@@ -364,6 +373,13 @@ export default function ProblemEditor({
     // いま成り立っている正解だけを土台にする（手牌や出た牌を変えて消えた正解を持ち越さない）
     const current = callChoices.filter(c => c.correct).map(callKey)
     setCallCorrectKeys(current.includes(key) ? current.filter(k => k !== key) : [...current, key])
+  }
+
+  function toggleCallDiscard(key, tile) {
+    // いま成り立っている打牌だけを土台にする（toggleCallCorrect と同じ考え方）
+    const current = callChoices.find(c => callKey(c) === key)?.discards ?? []
+    const next = current.includes(tile) ? current.filter(t => t !== tile) : [...current, tile]
+    setCallDiscards(prev => ({ ...prev, [key]: next }))
   }
 
   function removeNakiChoice(index) {
@@ -965,6 +981,8 @@ export default function ProblemEditor({
             removeNakiChoice={removeNakiChoice}
             callChoices={callChoices} toggleCallCorrect={toggleCallCorrect}
             callFrom={callFrom} setCallFrom={setCallFrom}
+            askCallDiscard={askCallDiscard} setAskCallDiscard={setAskCallDiscard}
+            toggleCallDiscard={toggleCallDiscard}
             answerOrderRef={answerOrderRef}
             answerDragIndex={answerDragIndex} answerDropIndex={answerDropIndex}
             answerDragHandlers={answerDragHandlers}

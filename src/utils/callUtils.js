@@ -5,6 +5,10 @@
 //   { call: 'pon'|'kan'|'chi'|'no', tiles: [手牌から出す牌], from: '上家'|'対面'|'下家', correct }
 // from（誰が切ったか）は全要素が同じ値を持つ。'no' は必ず1つ入るので、from はいつでも読み出せる。
 //
+// 「鳴いた後の打牌も問う」問題（立体何切る）では、ポンとチーの選択肢が discards（正解の打牌の配列）を持つ。
+//   - 問うかどうかは「discards を持つ選択肢があるか」で決まる（asksDiscard）。正解でない鳴き方は []
+//   - 大明槓は持たない（嶺上牌が分からないので打牌を決められない）。'no' も持たない
+//
 // api/ からも読み込まれる problemShare.js が使うので、import には拡張子を付ける
 import { compareTiles } from './tileUtils.js';
 import { MELD_FROMS, relativeWind } from './problemConstants.js';
@@ -37,7 +41,7 @@ export function callKey(choice) {
  * その局面の選択肢。出た牌が無ければ空。
  * correctKeys に入っているものだけ correct になる（成り立たなくなったキーは自然に落ちる）
  */
-export function buildCallChoices({ tiles, discardedTile, from, correctKeys = [] }) {
+export function buildCallChoices({ tiles, discardedTile, from, correctKeys = [], discards = null }) {
   if (!discardedTile) return [];
   const suit = discardedTile[1];
   const n = numberOf(discardedTile);
@@ -56,7 +60,67 @@ export function buildCallChoices({ tiles, discardedTile, from, correctKeys = [] 
     }
   }
   calls.push({ call: 'no', tiles: [] });
-  return calls.map(c => ({ ...c, from, correct: correctKeys.includes(callKey(c)) }));
+  return calls.map(c => {
+    const choice = { ...c, from, correct: correctKeys.includes(callKey(c)) };
+    if (!discards || !asksDiscardFor(choice)) return choice;
+    // 正解の鳴き方だけが打牌の正解を持つ。鳴いた後の手牌で切れない牌（手牌に無い・喰い替え）は落とす
+    const legal = new Set(discardOptions(tiles, choice, discardedTile).filter(o => o.allowed).map(o => o.tile));
+    const picked = choice.correct ? (discards[callKey(choice)] ?? []).filter(t => legal.has(t)) : [];
+    return { ...choice, discards: [...new Set(picked)] };
+  });
+}
+
+// 鳴いた後の打牌を問える鳴き方か（ポンとチーだけ）
+export function asksDiscardFor(choice) {
+  return choice?.call === 'pon' || choice?.call === 'chi';
+}
+
+// この問題が鳴いた後の打牌まで問うか
+export function asksDiscard(choices) {
+  return (choices ?? []).some(c => Array.isArray(c.discards));
+}
+
+// 鳴いた牌を、横向きに描かれる位置（problemConstants の getMeldTileRole と同じ）に置く。
+// 赤5を鳴いた／赤5で鳴いたときに、どの牌が相手から来たかが正しく見えるようにするため
+export function placeCalledTile(called, consumed, from) {
+  const index = from === '下家' ? consumed.length : from === '対面' ? 1 : 0;
+  return [...consumed.slice(0, index), called, ...consumed.slice(index)];
+}
+
+// 鳴いてできる副露（problem.melds と同じ形）
+export function calledMeld(choice, discardedTile) {
+  return { type: choice.call, tiles: placeCalledTile(discardedTile, choice.tiles, choice.from), from: choice.from };
+}
+
+// 鳴いた後の手牌（手牌から出す牌を1枚ずつ抜く）
+export function handAfterCall(tiles, choice) {
+  const rest = [...(tiles ?? [])];
+  for (const t of choice.tiles) {
+    const i = rest.indexOf(t);
+    if (i >= 0) rest.splice(i, 1);
+  }
+  return rest.sort(compareTiles);
+}
+
+// 喰い替えにならないか（天鳳・雀魂と同じく、現物とスジの喰い替えを禁止する）。
+//   現物 … 鳴いた牌と同じ牌（赤5も5として同じ）
+//   スジ … 両面の形でチーしたときの反対側（3・4 で 5 をチー → 2 は切れない）
+export function isKuikae(choice, discardedTile, tile) {
+  if (tile[1] !== discardedTile[1]) return false;
+  const n = numberOf(discardedTile);
+  const t = numberOf(tile);
+  if (t === n) return true;
+  if (choice.call !== 'chi') return false;
+  const [a, b] = choice.tiles.map(numberOf).sort((x, y) => x - y);
+  if (a === n + 1 && b === n + 2) return t === n + 3;
+  if (a === n - 2 && b === n - 1) return t === n - 3;
+  return false;
+}
+
+// 鳴いた後に切れる牌の一覧（同じ牌は1つにまとめる）。allowed=false は喰い替えで切れない牌
+export function discardOptions(tiles, choice, discardedTile) {
+  return [...new Set(handAfterCall(tiles, choice))]
+    .map(tile => ({ tile, allowed: !isKuikae(choice, discardedTile, tile) }));
 }
 
 /**

@@ -9,7 +9,10 @@ import ResponsiveBoard from './ResponsiveBoard';
 import ShareButton from './ShareButton';
 import { useDragReorder } from '../utils/useDragReorder';
 import { useTap } from '../utils/useTap';
-import { CALL_LABELS, callFromOf, callKey } from '../utils/callUtils';
+import {
+  CALL_LABELS, callFromOf, callKey, asksDiscard, asksDiscardFor,
+  discardOptions, handAfterCall, calledMeld,
+} from '../utils/callUtils';
 import { NAKI_TIMING_OPTIONS, MELD_TYPE_LABELS, getMeldTileRole } from '../utils/problemConstants';
 
 // 問題画像は Supabase Storage の署名付きURLを使うため、読み込むと supabase-js（約216kBの
@@ -303,7 +306,8 @@ function NakiTimingView({ problem, onAnswer, savedAnswer, onPersist }) {
 
 // ===== 鳴き判断（ポン・カン・チーの形・鳴かない から1つ選ぶ） =====
 // 「チー 3筒4筒」のように、種類と手牌から出す牌を並べて見せる
-function CallChoiceLabel({ choice }) {
+// discards を渡すと「→ 打 九萬」のように鳴いた後の打牌も添える（複数なら「 / 」で区切る）
+function CallChoiceLabel({ choice, discards = null }) {
   return (
     <>
       <span>{CALL_LABELS[choice.call]}</span>
@@ -314,6 +318,17 @@ function CallChoiceLabel({ choice }) {
           ))}
         </span>
       )}
+      {discards?.length > 0 && (
+        <>
+          <span>→ 打</span>
+          {discards.map((t, i) => (
+            <Fragment key={t}>
+              {i > 0 && <span>/</span>}
+              <img src={getTileImageUrl(t)} alt={getTileLabel(t)} className="call-choice-tile" />
+            </Fragment>
+          ))}
+        </>
+      )}
     </>
   );
 }
@@ -323,48 +338,117 @@ function CallChoiceButton({ choice, onSelect }) {
   return <button className="call-choice-btn" {...tap}><CallChoiceLabel choice={choice} /></button>;
 }
 
+// 鳴いた後の手牌から切る牌を選ぶ（立体何切るの2段目）。喰い替えになる牌は押せない
+function CallDiscardStep({ problem, choice, onDiscard, onBack }) {
+  const allowed = new Set(discardOptions(problem.tiles, choice, problem.discardedTile)
+    .filter(o => o.allowed).map(o => o.tile));
+  const hand = handAfterCall(problem.tiles, choice);
+  const melds = [...(problem.melds ?? []), calledMeld(choice, problem.discardedTile)];
+  return (
+    <>
+      <p className="naki-choice-instruction">
+        {CALL_LABELS[choice.call]}した後に切る牌を選んでください（喰い替えになる牌は切れません）
+      </p>
+      <div className="tile-selector-row">
+        <div className="hand-and-melds" style={{ '--hand-count': handRowUnits(hand, melds) }}>
+          <div className="tile-selector">
+            {hand.map((tile, i) => (
+              <TileButton
+                key={`${tile}-${i}`}
+                tile={tile}
+                onClick={() => onDiscard(tile)}
+                state={allowed.has(tile) ? null : 'disabled'}
+              />
+            ))}
+          </div>
+          <div className="melds-area">
+            {melds.map((meld, i) => <MeldDisplay key={i} meld={meld} />)}
+          </div>
+        </div>
+      </div>
+      <button className="btn-back call-discard-back" onClick={onBack}>鳴き方を選び直す</button>
+    </>
+  );
+}
+
 function NakiJudgmentView({ problem, onAnswer, savedAnswer, onPersist }) {
   const [selected, setSelected] = useState(savedAnswer?.nakiJudgment ?? null);
+  const [discard, setDiscard] = useState(savedAnswer?.nakiDiscard ?? null);
   const choices = problem.nakiChoices ?? [];
+  const askDiscard = asksDiscard(choices);
   const correctChoices = choices.filter(c => c.correct);
   const selectedChoice = choices.find(c => callKey(c) === selected);
-  const isCorrect = judgeNakiJudgment(choices, selected);
+  // ポン・チーを選んだら、打牌を選ぶまでは答えが決まらない（間違った鳴き方でも聞く。
+  // 正しいときだけ聞くと「打牌を聞かれた＝鳴き方は正解」と分かってしまうため）
+  const needsDiscard = askDiscard && asksDiscardFor(selectedChoice);
+  const answered = selected !== null && (!needsDiscard || discard !== null);
+  const isCorrect = judgeNakiJudgment(choices, selected, discard);
+
+  function finish(key, tile) {
+    onAnswer?.(judgeNakiJudgment(choices, key, tile));
+    onPersist?.({ nakiJudgment: key, nakiDiscard: tile });
+  }
 
   function handleSelect(key) {
     if (selected !== null) return;
     setSelected(key);
-    onAnswer?.(judgeNakiJudgment(choices, key));
-    onPersist?.({ nakiJudgment: key });
+    const choice = choices.find(c => callKey(c) === key);
+    if (!(askDiscard && asksDiscardFor(choice))) finish(key, null);
+  }
+
+  function handleDiscard(tile) {
+    if (answered) return;
+    setDiscard(tile);
+    finish(selected, tile);
   }
 
   return (
     <>
       <DiscardedTileDisplay tile={problem.discardedTile} label={`${callFromOf(problem)}が切った牌`} />
-      <HandDisplay tiles={problem.tiles} melds={problem.melds} otherDiscards={problem.otherDiscards} jikaze={problem.jikaze} />
 
       {correctChoices.length === 0 ? (
-        <div className="pending-notice">この問題の回答・解説は準備中です</div>
+        <>
+          <HandDisplay tiles={problem.tiles} melds={problem.melds} otherDiscards={problem.otherDiscards} jikaze={problem.jikaze} />
+          <div className="pending-notice">この問題の回答・解説は準備中です</div>
+        </>
       ) : selected === null ? (
-        <div className="call-choice-btns">
-          {choices.map(c => <CallChoiceButton key={callKey(c)} choice={c} onSelect={handleSelect} />)}
-        </div>
-      ) : (
-        <AnswerPanel isCorrect={isCorrect} explanation={problem.explanation} showLabel={false}>
-          <div className="call-answer">
-            <div className="call-answer-line">
-              <span className="answer-label">正解：</span>
-              {correctChoices.map(c => (
-                <span key={callKey(c)} className="call-answer-item"><CallChoiceLabel choice={c} /></span>
-              ))}
-            </div>
-            {!isCorrect && selectedChoice && (
-              <div className="call-answer-line">
-                <span className="answer-label">あなたの回答：</span>
-                <span className="call-answer-item"><CallChoiceLabel choice={selectedChoice} /></span>
-              </div>
-            )}
+        <>
+          <HandDisplay tiles={problem.tiles} melds={problem.melds} otherDiscards={problem.otherDiscards} jikaze={problem.jikaze} />
+          <div className="call-choice-btns">
+            {choices.map(c => <CallChoiceButton key={callKey(c)} choice={c} onSelect={handleSelect} />)}
           </div>
-        </AnswerPanel>
+        </>
+      ) : !answered ? (
+        <CallDiscardStep
+          problem={problem}
+          choice={selectedChoice}
+          onDiscard={handleDiscard}
+          onBack={() => setSelected(null)}
+        />
+      ) : (
+        <>
+          <HandDisplay tiles={problem.tiles} melds={problem.melds} otherDiscards={problem.otherDiscards} jikaze={problem.jikaze} />
+          <AnswerPanel isCorrect={isCorrect} explanation={problem.explanation} showLabel={false}>
+            <div className="call-answer">
+              <div className="call-answer-line">
+                <span className="answer-label">正解：</span>
+                {correctChoices.map(c => (
+                  <span key={callKey(c)} className="call-answer-item">
+                    <CallChoiceLabel choice={c} discards={c.discards} />
+                  </span>
+                ))}
+              </div>
+              {!isCorrect && selectedChoice && (
+                <div className="call-answer-line">
+                  <span className="answer-label">あなたの回答：</span>
+                  <span className="call-answer-item">
+                    <CallChoiceLabel choice={selectedChoice} discards={discard ? [discard] : null} />
+                  </span>
+                </div>
+              )}
+            </div>
+          </AnswerPanel>
+        </>
       )}
     </>
   );

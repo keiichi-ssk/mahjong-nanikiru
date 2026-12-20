@@ -164,20 +164,29 @@ function decScores(s) {
 
 // ===== 鳴き選択の候補 =====
 // 「鳴き選択」は "牌1文字 + 正誤"。「鳴き判断」は "種類1文字 + 牌 + 誰が切ったか + 正誤"
-// （例: 上家の牌を 3p4p でチー・正解 → "cno11"）。必ず3文字以上になるので長さで見分けられる
+// （例: 上家の牌を 3p4p でチー・正解 → "cno11"）。必ず3文字以上になるので長さで見分けられる。
+// 鳴いた後の打牌も問う問題では、後ろに "." と打牌の正解を足す（"cno11.x"。正解が無ければ "cno10."）。
+// ★ "." の無い旧URLもそのまま読めること
 const CALL_TO_CHAR = { chi: 'c', pon: 'p', kan: 'k', no: 'n' };
 const CHAR_TO_CALL = Object.fromEntries(Object.entries(CALL_TO_CHAR).map(([k, v]) => [v, k]));
 
 const encNakiChoices = a => (Array.isArray(a) ? a : []).map(c =>
   (c.call ? CALL_TO_CHAR[c.call] + encTiles(c.tiles) + FROM_TO_CHAR[c.from] : encTile(c.tile))
-  + (c.correct ? '1' : '0'));
+  + (c.correct ? '1' : '0')
+  + (c.call && Array.isArray(c.discards) ? `.${encTiles(c.discards)}` : ''));
 
-function decCallChoice(s) {
+function decCallChoice(str) {
+  const [s, tail, ...extra] = str.split('.');
+  if (extra.length > 0 || !/[01]$/.test(s)) return null;
   const call = Object.hasOwn(CHAR_TO_CALL, s[0]) ? CHAR_TO_CALL[s[0]] : null;
   const from = CHAR_TO_FROM[s.at(-2)];
   const tiles = decTiles(s.slice(1, -2));
   if (!call || !from || !tiles || tiles.length !== CALL_TILE_COUNT[call]) return null;
-  return { call, tiles, from, correct: s.at(-1) === '1' };
+  const choice = { call, tiles, from, correct: s.at(-1) === '1' };
+  if (tail === undefined) return choice;
+  const discards = decTiles(tail);
+  if (!discards || discards.length > 14) return null;
+  return { ...choice, discards };
 }
 
 function decNakiChoices(a) {
@@ -185,9 +194,11 @@ function decNakiChoices(a) {
   if (!Array.isArray(a) || a.length > MAX_NAKI_CHOICES) return null;
   const out = [];
   for (const s of a) {
-    if (typeof s !== 'string' || s.length < 2 || !/[01]$/.test(s)) return null;
+    if (typeof s !== 'string' || s.length < 2) return null;
     const tile = CHAR_TO_TILE[s[0]];
-    const choice = s.length === 2 ? tile && { tile, correct: s[1] === '1' } : decCallChoice(s);
+    const choice = s.length === 2
+      ? tile && /[01]$/.test(s) && { tile, correct: s[1] === '1' }
+      : decCallChoice(s);
     if (!choice) return null;
     out.push(choice);
   }

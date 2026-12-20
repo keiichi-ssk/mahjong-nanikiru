@@ -1,6 +1,6 @@
 import { getTileImageUrl, getTileLabel } from '../../../utils/tileUtils'
 import { NAKI_TIMING_OPTIONS, MELD_FROMS } from '../../../utils/problemConstants'
-import { CALL_LABELS, callKey } from '../../../utils/callUtils'
+import { CALL_LABELS, callKey, asksDiscardFor, discardOptions } from '../../../utils/callUtils'
 import { isOrphanAnswer } from '../../../utils/answerEdit'
 import TileImg from '../TileImg'
 import { TextCount } from '../FormParts'
@@ -33,6 +33,7 @@ export default function AnswerPanel({
   answer, setAnswer, discardedTile, setDiscardedTile,
   nakiChoices, toggleNakiChoiceCorrect, removeNakiChoice,
   callChoices, toggleCallCorrect, callFrom, setCallFrom,
+  askCallDiscard, setAskCallDiscard, toggleCallDiscard,
   answerOrderRef, answerDragIndex, answerDropIndex, answerDragHandlers,
   explanation, setExplanation, explanationRef, explanationTouchedRef, setPaletteMode,
   textLimits, boardLocked, noteEditor,
@@ -171,6 +172,43 @@ export default function AnswerPanel({
           {callChoices.length > 0 && !callChoices.some(c => c.correct) && (
             <div className="editor-current">現在の正解: <strong>未設定</strong></div>
           )}
+
+          {/* 立体何切る: 正解にしたポン・チーごとに、鳴いた後の手牌から正解の打牌を選ぶ */}
+          <div className="palette-tab-divider" />
+          <label className="reviewed-check">
+            <input
+              type="checkbox"
+              checked={askCallDiscard}
+              onChange={e => setAskCallDiscard(e.target.checked)}
+            />
+            鳴いた後の打牌も問う（大明槓は対象外）
+          </label>
+          {askCallDiscard && callChoices.filter(c => c.correct && asksDiscardFor(c)).map(c => (
+            <div key={callKey(c)} className="call-discard-setting">
+              <div className="editor-section-label">
+                {CALL_LABELS[c.call]}
+                {c.tiles.map((t, i) => <img key={i} src={getTileImageUrl(t)} alt={getTileLabel(t)} className="call-discard-label-tile" />)}
+                の後の打牌（複数選択可・灰色は喰い替えで切れない牌）
+              </div>
+              <div className="editor-ankan-options">
+                {discardOptions(tiles, c, discardedTile).map(o => (
+                  <button
+                    key={o.tile}
+                    className={`editor-ankan-btn${c.discards?.includes(o.tile) ? ' editor-ankan-btn--active' : ''}`}
+                    aria-pressed={!!c.discards?.includes(o.tile)}
+                    disabled={!o.allowed}
+                    title={o.allowed ? getTileLabel(o.tile) : `${getTileLabel(o.tile)}（喰い替えになるので切れません）`}
+                    onClick={() => toggleCallDiscard(callKey(c), o.tile)}
+                  >
+                    <img src={getTileImageUrl(o.tile)} alt={getTileLabel(o.tile)} />
+                  </button>
+                ))}
+              </div>
+              {(c.discards ?? []).length === 0 && (
+                <div className="editor-current"><strong>打牌が未設定です</strong>（このままでは誰も正解できません）</div>
+              )}
+            </div>
+          ))}
         </>
       )}
 

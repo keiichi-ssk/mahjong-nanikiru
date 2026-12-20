@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { buildCallChoices, callFromOf, callKey } from './callUtils';
+import {
+  buildCallChoices, callFromOf, callKey, asksDiscard, handAfterCall, calledMeld, isKuikae, discardOptions,
+} from './callUtils';
 import { judgeNakiJudgment } from './judgeUtils';
 import { remapProblem } from './tileUtils';
 
@@ -72,5 +74,72 @@ describe('callFromOf', () => {
     expect(callFromOf({ ...p, nakiChoices: [{ call: 'no', tiles: [], from: '下家' }] })).toBe('下家');
     expect(callFromOf(p)).toBe('対面');
     expect(callFromOf({})).toBe('上家');
+  });
+});
+
+describe('鳴いた後の打牌（立体何切る）', () => {
+  const tiles = ['2m', '3m', '4m', '6m', '7m', '9m', '9m', '1p', '2p', '3p', '1z', '1z', '1z'];
+  const chi34 = { call: 'chi', tiles: ['3m', '4m'], from: '上家' };
+
+  it('鳴いた後の手牌と副露', () => {
+    expect(handAfterCall(tiles, chi34)).toEqual(['2m', '6m', '7m', '9m', '9m', '1p', '2p', '3p', '1z', '1z', '1z']);
+    expect(calledMeld(chi34, '5m')).toEqual({ type: 'chi', tiles: ['5m', '3m', '4m'], from: '上家' });
+    expect(calledMeld({ call: 'pon', tiles: ['9m', '9m'], from: '下家' }, '9m').tiles).toEqual(['9m', '9m', '9m']);
+  });
+
+  it('現物とスジの喰い替えは切れない', () => {
+    // 34 で 5 をチー → 5 と 2 は切れない
+    expect(isKuikae(chi34, '5m', '5m')).toBe(true);
+    expect(isKuikae(chi34, '5m', '0m')).toBe(true);
+    expect(isKuikae(chi34, '5m', '2m')).toBe(true);
+    expect(isKuikae(chi34, '5m', '6m')).toBe(false);
+    expect(isKuikae(chi34, '5m', '2p')).toBe(false);
+    // 67 で 5 をチー → 8 は切れない / 46 で 5 をチー（嵌張）→ 5 だけ
+    expect(isKuikae({ call: 'chi', tiles: ['6m', '7m'] }, '5m', '8m')).toBe(true);
+    expect(isKuikae({ call: 'chi', tiles: ['4m', '6m'] }, '5m', '2m')).toBe(false);
+    expect(isKuikae({ call: 'chi', tiles: ['4m', '6m'] }, '5m', '8m')).toBe(false);
+    // ポンは同じ牌だけ
+    expect(isKuikae({ call: 'pon', tiles: ['9m', '9m'] }, '9m', '9m')).toBe(true);
+    expect(isKuikae({ call: 'pon', tiles: ['9m', '9m'] }, '9m', '6m')).toBe(false);
+  });
+
+  it('打牌の一覧は同じ牌を1つにまとめ、喰い替えの牌に印を付ける', () => {
+    expect(discardOptions(['2m', '3m', '4m', '9m', '9m'], chi34, '5m')).toEqual([
+      { tile: '2m', allowed: false }, { tile: '9m', allowed: true },
+    ]);
+  });
+
+  it('打牌まで問う選択肢を作る: 正解のポン・チーだけが正解の打牌を持ち、切れない牌は落ちる', () => {
+    const choices = buildCallChoices({
+      tiles, discardedTile: '5m', from: '上家', correctKeys: ['chi:3m4m'],
+      discards: { 'chi:3m4m': ['9m', '2m', '8s'], 'chi:4m6m': ['9m'] },
+    });
+    expect(asksDiscard(choices)).toBe(true);
+    const byKey = Object.fromEntries(choices.map(c => [callKey(c), c]));
+    expect(byKey['chi:3m4m'].discards).toEqual(['9m']);   // 2m は喰い替え・8s は手牌に無い
+    expect(byKey['chi:4m6m'].discards).toEqual([]);        // 正解でない鳴き方は空
+    expect(byKey['no:'].discards).toBeUndefined();
+    expect(asksDiscard(buildCallChoices({ tiles, discardedTile: '5m', from: '上家' }))).toBe(false);
+  });
+
+  it('判定: 打牌まで問う問題は鳴き方と打牌の両方が合って正解', () => {
+    const choices = buildCallChoices({
+      tiles, discardedTile: '5m', from: '上家', correctKeys: ['chi:3m4m', 'no:'],
+      discards: { 'chi:3m4m': ['9m', '1z'] },
+    });
+    expect(judgeNakiJudgment(choices, 'chi:3m4m', '9m')).toBe(true);
+    expect(judgeNakiJudgment(choices, 'chi:3m4m', '1z')).toBe(true);
+    expect(judgeNakiJudgment(choices, 'chi:3m4m', '6m')).toBe(false);
+    expect(judgeNakiJudgment(choices, 'chi:3m4m', null)).toBe(false);
+    expect(judgeNakiJudgment(choices, 'chi:4m6m', '9m')).toBe(false);
+    expect(judgeNakiJudgment(choices, 'no:', null)).toBe(true);
+  });
+
+  it('スーツ置換で打牌の正解も入れ替わる', () => {
+    const choices = buildCallChoices({
+      tiles, discardedTile: '5m', from: '上家', correctKeys: ['chi:3m4m'], discards: { 'chi:3m4m': ['9m'] },
+    });
+    const p = remapProblem({ nakiChoices: choices }, { m: 's', p: 'm', s: 'p' });
+    expect(p.nakiChoices.find(c => c.correct).discards).toEqual(['9s']);
   });
 });

@@ -1900,6 +1900,10 @@
   padding: 1px;
 }
 
+.call-discard-back {
+  align-self: center;
+}
+
 .call-answer {
   display: flex;
   flex-direction: column;

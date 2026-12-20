@@ -18,7 +18,7 @@ import { getDoraFromIndicator } from './tileUtils.js';
 import { relativeWind } from './problemConstants.js';
 import { makeBoardSnapshot, snapshotToProblem, WINDS } from './importBoard.js';
 import { inflateBase64Url } from './problemShare.js';
-import { buildCallChoices } from './callUtils.js';
+import { buildCallChoices, placeCalledTile } from './callUtils.js';
 
 // 貼り付けを受け付ける長さ。1局の終盤でも 3000 文字程度
 export const MAX_MIAI_LINK_LENGTH = 20000;
@@ -43,12 +43,6 @@ function tileOrThrow(pai) {
   return tile;
 }
 
-// 鳴いた牌を、横向きに描かれる位置（problemConstants の getMeldTileRole と同じ）に置く。
-// 赤5を鳴いた／赤5で鳴いたときに、どの牌が相手から来たかが正しく見えるようにするため
-function placeCalledTile(called, consumed, from) {
-  const index = from === '下家' ? consumed.length : from === '対面' ? 1 : 0;
-  return [...consumed.slice(0, index), called, ...consumed.slice(index)];
-}
 
 /**
  * mjai の出来事の列 → { snapshot, kind }。

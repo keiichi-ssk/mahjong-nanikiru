@@ -2515,3 +2515,22 @@ kbd {
     overflow-x: auto;
   }
 }
+
+/* ===== 鳴き判断: 鳴いた後の打牌の設定 ===== */
+.call-discard-setting {
+  margin-top: 10px;
+}
+
+.call-discard-label-tile {
+  width: 18px;
+  height: 25px;
+  margin: 0 1px;
+  vertical-align: middle;
+  background: #fff;
+  border-radius: 2px;
+}
+
+.editor-ankan-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}

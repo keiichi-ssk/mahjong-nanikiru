@@ -88,6 +88,13 @@ describe('encodeProblemParam / decodeProblemParam', () => {
       ],
     };
     expect((await decodeProblemParam(await encodeProblemParam(call))).nakiChoices).toEqual(call.nakiChoices);
+    // 鳴いた後の打牌まで問う問題（正解が空の鳴き方も「問う」印として運ぶ）
+    const withDiscards = {
+      ...call,
+      nakiChoices: call.nakiChoices.map(c =>
+        c.call === 'chi' ? { ...c, discards: ['9m', '1z'] } : c.call === 'pon' ? { ...c, discards: [] } : c),
+    };
+    expect((await decodeProblemParam(await encodeProblemParam(withDiscards))).nakiChoices).toEqual(withDiscards.nakiChoices);
     // 問題タイプと選択肢の形が食い違うURLは描画できないので無効にする
     expect(await decodeProblemParam(await encodeProblemParam({ ...call, problemType: 'naki-choice' }))).toBeNull();
     expect(await decodeProblemParam(await encodeProblemParam({ ...full, problemType: 'naki-judgment' }))).toBeNull();
