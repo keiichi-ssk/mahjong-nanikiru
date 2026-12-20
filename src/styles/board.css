@@ -629,3 +629,10 @@
 .responsive-board-inner {
   transform-origin: top left;
 }
+
+/* 鳴き問題で鳴く対象の牌（河の最後の1枚）。目立つよう卓の金色で太めに囲む */
+.board-tile--target {
+  outline: 3px solid var(--gold);
+  outline-offset: 1px;
+  border-radius: 3px;
+}

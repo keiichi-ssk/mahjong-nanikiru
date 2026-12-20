@@ -95,6 +95,7 @@ function BoardMelds({ melds, size = TILE }) {
 
 // 1家ぶんの河。riichiIndex の牌はリーチ宣言牌として横向きにする
 function BoardRiver({ cells, riichiIndex }) {
+  // cell.target … 鳴き問題で鳴く対象の牌（黄色の枠で強調する）
   const rows = []
   for (let i = 0; i < cells.length; i += RIVER_COLUMNS) {
     rows.push(cells.slice(i, i + RIVER_COLUMNS).map((cell, j) => ({ ...cell, index: i + j })))
@@ -114,7 +115,7 @@ function BoardRiver({ cells, riichiIndex }) {
               //   重なったときは鳴かれた側だけを付ける（暗さが二重に掛かると見分けが付かない）
               className={`board-river-cell${
                 cell.called ? ' board-tile--called' : cell.tsumogiri ? ' board-tile--tsumogiri' : ''
-              }`}
+              }${cell.target ? ' board-tile--target' : ''}`}
             />
           ))}
         </div>
@@ -235,6 +236,8 @@ export default function BoardView({
   tiles = [], melds = [], dora, answerList = [],
   // ツモ牌（表示するかは呼び出し側が problemDisplay.drawnTileOf で決めて渡す）。null なら14枚をそのまま並べる
   drawnTile = null,
+  // 鳴き問題で強調する河の牌 { player: 風, index }（problemDisplay.calledDiscardSpot）。無ければ null
+  highlightDiscard = null,
   // カンドラ（ドラそのもの）の配列。牌譜から取り込んだ問題だけが持つ。無ければ null
   kanDora = null,
   bakaze, kyoku, honba, jikaze, junme, scores, otherDiscards = [],
@@ -273,7 +276,11 @@ export default function BoardView({
         calledTiles: called[wind ?? od?.player] ?? [],
         tsumogiri: od?.tsumogiri ?? null,
         revealCalled: false, // 他家の鳴かれた牌は裏向きのまま（網掛けだけ付く）
-      }),
+      }).map((cell, ci) => (
+        od && highlightDiscard?.player === od.player && highlightDiscard.index === ci
+          ? { ...cell, target: true }
+          : cell
+      )),
     }
   })
 

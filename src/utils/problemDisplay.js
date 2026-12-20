@@ -1,4 +1,7 @@
 // 出題画面で問題をどう見せるかの判定（純粋関数・DOM/React 非依存）。
+// api/（OGPカード）からも読まれるので、import には拡張子を付ける
+import { windAt } from './problemConstants.js';
+import { callFromOf } from './callUtils.js';
 // ProblemView にベタ書きすると条件が散らばるので、ここに集約する。
 
 /**
@@ -85,4 +88,22 @@ export function splitHand(tiles = [], drawnTile = null) {
   const at = drawnTile ? tiles.lastIndexOf(drawnTile) : -1;
   if (at < 0) return { hand: items, drawn: null };
   return { hand: items.filter(x => x.index !== at), drawn: items[at] };
+}
+
+// 出た牌を河の中で強調する問題タイプ（「出た牌」を別の行に出していたもの）
+const CALLED_DISCARD_TYPES = ['naki-judgment', 'naki-timing'];
+
+/**
+ * 鳴き問題で、出た牌が河のどこにあるか。{ player: 風, index: 河の何枚目 } か null。
+ * 切った人（callFromOf）の河の最後の牌が出た牌と一致するときだけ返す。
+ * null のとき（河を入力していない問題など）は、出題画面が従来の「〇〇が切った牌」の行を出す。
+ * **条件をコンポーネントに書き戻さないこと。**
+ */
+export function calledDiscardSpot(problem) {
+  if (!problem?.discardedTile || !problem.jikaze) return null;
+  if (!CALLED_DISCARD_TYPES.includes(problem.problemType)) return null;
+  const player = windAt(problem.jikaze, callFromOf(problem));
+  const od = (problem.otherDiscards ?? []).find(x => x?.player === player);
+  const index = (od?.tiles?.length ?? 0) - 1;
+  return index >= 0 && od.tiles[index] === problem.discardedTile ? { player, index } : null;
 }

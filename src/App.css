@@ -4068,3 +4068,9 @@
     color: var(--color-text);
   }
 }
+
+/* 鳴き問題で鳴く対象の牌（河の最後の1枚）。目立つよう黄色で太めに囲む（盤面は board.css の .board-tile--target） */
+.other-discard-tile--target img {
+  outline: 3px solid var(--color-highlight);
+  outline-offset: 1px;
+}

@@ -3,7 +3,7 @@ import { getTileLabel, sortTiles, getDoraIndicator, getDoraFromIndicator } from 
 import { normalizeProblemType, parseAnswers } from '../utils/judgeUtils'
 import { pruneAnswers } from '../utils/answerEdit'
 import { buildCallChoices, callFromOf, callKey, asksDiscard } from '../utils/callUtils'
-import { drawnTileOf } from '../utils/problemDisplay'
+import { drawnTileOf, calledDiscardSpot } from '../utils/problemDisplay'
 import {
   MELD_TYPE_LABELS, MELD_TILE_COUNT, normalizeMelds, PROBLEM_TYPE_LABELS,
 } from '../utils/problemConstants'
@@ -792,6 +792,8 @@ export default function ProblemEditor({
     tiles, melds, dora, answerList,
     // ツモ牌を離して置くかは出題画面と同じ判定（problemDisplay.drawnTileOf）に任せる
     drawnTile: drawnTileOf({ tiles, drawnTile, problemType }),
+    // 鳴き問題では、出た牌を河の中で黄色の枠で囲む（出題画面と同じ判定）
+    highlightDiscard: calledDiscardSpot({ problemType, discardedTile, jikaze, otherDiscards, nakiChoices: callChoices }),
     // カンドラは牌譜から取り込んだときだけ持つ。エディタでは編集しないので problem の値をそのまま渡す
     kanDora: problem.kanDora ?? null,
     bakaze, kyoku, honba, jikaze, junme,

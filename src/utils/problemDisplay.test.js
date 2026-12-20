@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { usesBoardView, usesSuitRemap, showsSituation, drawnTileOf, splitHand } from './problemDisplay';
+import { usesBoardView, usesSuitRemap, showsSituation, drawnTileOf, splitHand, calledDiscardSpot } from './problemDisplay';
 
 describe('usesBoardView', () => {
   it('自作問題は盤面で出す', () => {
@@ -111,5 +111,26 @@ describe('splitHand', () => {
       drawn: null,
     });
     expect(splitHand(['1z'], '9m').drawn).toBeNull();
+  });
+});
+
+describe('calledDiscardSpot（鳴き問題で河のどの牌を強調するか）', () => {
+  const base = {
+    problemType: 'naki-judgment', jikaze: '南', discardedTile: '5m',
+    otherDiscards: [{ player: '東', tiles: ['1z', '5m'] }, { player: '北', tiles: ['5m'] }],
+  };
+  it('切った人（上家）の河の最後が出た牌なら、その位置', () => {
+    expect(calledDiscardSpot(base)).toEqual({ player: '東', index: 1 });
+    expect(calledDiscardSpot({ ...base, problemType: 'naki-timing' })).toEqual({ player: '東', index: 1 });
+  });
+  it('保存済みの「切った人」に従う', () => {
+    const p = { ...base, nakiChoices: [{ call: 'no', tiles: [], from: '対面' }] };
+    expect(calledDiscardSpot(p)).toEqual({ player: '北', index: 0 });
+  });
+  it('河の最後と一致しない・河が無い・対象外のタイプは null', () => {
+    expect(calledDiscardSpot({ ...base, discardedTile: '9p' })).toBeNull();
+    expect(calledDiscardSpot({ ...base, otherDiscards: null })).toBeNull();
+    expect(calledDiscardSpot({ ...base, problemType: 'default' })).toBeNull();
+    expect(calledDiscardSpot({ ...base, jikaze: null })).toBeNull();
   });
 });

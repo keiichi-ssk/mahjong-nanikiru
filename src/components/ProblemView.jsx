@@ -3,7 +3,7 @@ import TileButton from './TileButton';
 import { getTileLabel, getTileImageUrl, compareTiles, randomSuitMap, remapProblem, getDoraIndicator } from '../utils/tileUtils';
 import { getSituationText } from '../utils/categoryUtils';
 import { normalizeProblemType, isRiichiJudgmentProblem, judgeAnswer, judgeNakiTiming, judgeNakiChoice, judgeNakiJudgment, judgeBetaori, parseAnswers } from '../utils/judgeUtils';
-import { usesBoardView, usesSuitRemap, showsSituation, drawnTileOf, splitHand } from '../utils/problemDisplay';
+import { usesBoardView, usesSuitRemap, showsSituation, drawnTileOf, splitHand, calledDiscardSpot } from '../utils/problemDisplay';
 import { buildProblemShareUrl } from '../utils/problemShare';
 import ResponsiveBoard from './ResponsiveBoard';
 import ShareButton from './ShareButton';
@@ -145,7 +145,8 @@ function discardRowUnits(od) {
 }
 
 // jikaze と一致する家は自分の捨て牌（2026-07-27〜。管理画面で自家の河も設定できる）
-function OtherDiscardDisplay({ otherDiscards, jikaze = null }) {
+// highlight … 鳴き問題で強調する牌 { player, index }（problemDisplay.calledDiscardSpot）
+function OtherDiscardDisplay({ otherDiscards, jikaze = null, highlight = null }) {
   const valid = (otherDiscards ?? []).filter(od => od && od.player && od.tiles && od.tiles.length > 0);
   if (valid.length === 0) return null;
   // 副露している家が1人でもいれば全員を縦積みにする（捨て牌＋副露で1行が長くなるため）。
@@ -174,7 +175,7 @@ function OtherDiscardDisplay({ otherDiscards, jikaze = null }) {
                     return (
                       <div
                         key={i}
-                        className={`other-discard-tile${od.riichiIndex === i ? ' other-discard-tile--rotated tile-rotated' : ''}${isTsumogiri ? ' other-discard-tile--tsumogiri' : ''}`}
+                        className={`other-discard-tile${od.riichiIndex === i ? ' other-discard-tile--rotated tile-rotated' : ''}${isTsumogiri ? ' other-discard-tile--tsumogiri' : ''}${highlight?.player === od.player && highlight.index === i ? ' other-discard-tile--target' : ''}`}
                       >
                         <img src={getTileImageUrl(tile)} alt={getTileLabel(tile)} />
                       </div>
@@ -219,7 +220,7 @@ function orderedHand(tiles, drawnTile) {
 
 // 手牌が未設定でも他家捨て牌は独立して表示する（問題タイプ間で挙動を揃える）。
 // 手牌と他家の捨て牌は .hand-block でまとめ、左端を縦に揃える（下の通常の何切ると同じ扱い）
-function HandDisplay({ tiles, melds, otherDiscards, jikaze, drawnTile = null }) {
+function HandDisplay({ tiles, melds, otherDiscards, jikaze, drawnTile = null, highlight = null }) {
   const hasMelds = Array.isArray(melds) && melds.length > 0;
   const hasHand = tiles && tiles.length > 0;
   const hasDiscards = (otherDiscards ?? []).some(od => od?.player && od.tiles?.length > 0);
@@ -245,7 +246,7 @@ function HandDisplay({ tiles, melds, otherDiscards, jikaze, drawnTile = null }) 
           )}
         </div>
       )}
-      <OtherDiscardDisplay otherDiscards={otherDiscards} jikaze={jikaze} />
+      <OtherDiscardDisplay otherDiscards={otherDiscards} jikaze={jikaze} highlight={highlight} />
     </div>
   );
 }
@@ -263,7 +264,9 @@ function DiscardedTileDisplay({ tile, label = '出た牌' }) {
 }
 
 // ===== パターン1: 鳴きタイミング =====
-function NakiTimingView({ problem, onAnswer, savedAnswer, onPersist }) {
+// calledSpot … 出た牌が河のどこにあるか（problemDisplay.calledDiscardSpot）。あれば河の牌を強調し、
+// 「出た牌」の行は出さない
+function NakiTimingView({ problem, onAnswer, savedAnswer, onPersist, calledSpot = null }) {
   const [selected, setSelected] = useState(savedAnswer?.nakiTiming ?? null);
   const answered = selected !== null;
   const isCorrect = judgeNakiTiming(problem, selected);
@@ -277,9 +280,9 @@ function NakiTimingView({ problem, onAnswer, savedAnswer, onPersist }) {
 
   return (
     <>
-      <DiscardedTileDisplay tile={problem.discardedTile} />
+      {!calledSpot && <DiscardedTileDisplay tile={problem.discardedTile} />}
 
-      <HandDisplay tiles={problem.tiles} melds={problem.melds} otherDiscards={problem.otherDiscards} jikaze={problem.jikaze} />
+      <HandDisplay tiles={problem.tiles} melds={problem.melds} otherDiscards={problem.otherDiscards} jikaze={problem.jikaze} highlight={calledSpot} />
 
       {!answered ? (
         <div className="naki-timing-btns">
@@ -371,7 +374,7 @@ function CallDiscardStep({ problem, choice, onDiscard, onBack }) {
   );
 }
 
-function NakiJudgmentView({ problem, onAnswer, savedAnswer, onPersist }) {
+function NakiJudgmentView({ problem, onAnswer, savedAnswer, onPersist, calledSpot = null }) {
   const [selected, setSelected] = useState(savedAnswer?.nakiJudgment ?? null);
   const [discard, setDiscard] = useState(savedAnswer?.nakiDiscard ?? null);
   const choices = problem.nakiChoices ?? [];
@@ -404,16 +407,16 @@ function NakiJudgmentView({ problem, onAnswer, savedAnswer, onPersist }) {
 
   return (
     <>
-      <DiscardedTileDisplay tile={problem.discardedTile} label={`${callFromOf(problem)}が切った牌`} />
+      {!calledSpot && <DiscardedTileDisplay tile={problem.discardedTile} label={`${callFromOf(problem)}が切った牌`} />}
 
       {correctChoices.length === 0 ? (
         <>
-          <HandDisplay tiles={problem.tiles} melds={problem.melds} otherDiscards={problem.otherDiscards} jikaze={problem.jikaze} />
+          <HandDisplay tiles={problem.tiles} melds={problem.melds} otherDiscards={problem.otherDiscards} jikaze={problem.jikaze} highlight={calledSpot} />
           <div className="pending-notice">この問題の回答・解説は準備中です</div>
         </>
       ) : selected === null ? (
         <>
-          <HandDisplay tiles={problem.tiles} melds={problem.melds} otherDiscards={problem.otherDiscards} jikaze={problem.jikaze} />
+          <HandDisplay tiles={problem.tiles} melds={problem.melds} otherDiscards={problem.otherDiscards} jikaze={problem.jikaze} highlight={calledSpot} />
           <div className="call-choice-btns">
             {choices.map(c => <CallChoiceButton key={callKey(c)} choice={c} onSelect={handleSelect} />)}
           </div>
@@ -427,7 +430,7 @@ function NakiJudgmentView({ problem, onAnswer, savedAnswer, onPersist }) {
         />
       ) : (
         <>
-          <HandDisplay tiles={problem.tiles} melds={problem.melds} otherDiscards={problem.otherDiscards} jikaze={problem.jikaze} />
+          <HandDisplay tiles={problem.tiles} melds={problem.melds} otherDiscards={problem.otherDiscards} jikaze={problem.jikaze} highlight={calledSpot} />
           <AnswerPanel isCorrect={isCorrect} explanation={problem.explanation} showLabel={false}>
             <div className="call-answer">
               <div className="call-answer-line">
@@ -726,6 +729,9 @@ export default function ProblemView({ problem, index, total, onBack, onPrev, onN
   const showSituation = showsSituation(problem);
   // 子のビューに渡す問題。盤面が他家の捨て牌を描くので、そちらからは外して二重表示を防ぐ
   const pv = showBoard ? { ...p, otherDiscards: null } : p;
+  // 鳴き問題で出た牌が河のどこにあるか。盤面・捨て牌の並びのその牌を黄色の枠で囲む。
+  // ★ pv は盤面のとき河を持たないので、必ず p から求める
+  const calledSpot = calledDiscardSpot(p);
 
   const problemType   = normalizeProblemType(p.problemType);
   const isRiichiJudgment = isRiichiJudgmentProblem(p);
@@ -844,6 +850,7 @@ export default function ProblemView({ problem, index, total, onBack, onPrev, onN
           junme={p.junme}
           scores={p.scores}
           otherDiscards={p.otherDiscards ?? []}
+          highlightDiscard={calledSpot}
         />
       )}
 
@@ -882,6 +889,7 @@ export default function ProblemView({ problem, index, total, onBack, onPrev, onN
       {problemType === 'naki-timing' && (
         <NakiTimingView
           problem={pv}
+          calledSpot={calledSpot}
           onAnswer={isCorrect => onAnswer?.(problem.id, isCorrect)}
           savedAnswer={savedAnswer}
           onPersist={persistAnswer}
@@ -902,6 +910,7 @@ export default function ProblemView({ problem, index, total, onBack, onPrev, onN
       {problemType === 'naki-judgment' && (
         <NakiJudgmentView
           problem={pv}
+          calledSpot={calledSpot}
           onAnswer={isCorrect => onAnswer?.(problem.id, isCorrect)}
           savedAnswer={savedAnswer}
           onPersist={persistAnswer}
